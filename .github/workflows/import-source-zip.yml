@@ -15,7 +15,6 @@ concurrency:
 
 jobs:
   import:
-    if: github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, 'Upload Savana OS source ZIP')
     runs-on: ubuntu-latest
     steps:
       - name: Baixar repositório
