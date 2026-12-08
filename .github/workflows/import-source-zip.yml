@@ -3,6 +3,7 @@ name: Importar ZIP do Savana OS
 on:
   push:
     paths:
+      - ".github/workflows/import-source-zip.yml"
       - "incoming/*.zip"
   workflow_dispatch:
 
@@ -15,6 +16,7 @@ concurrency:
 
 jobs:
   import:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, 'Repair ZIP importer') || startsWith(github.event.head_commit.message, 'Add files via upload')
     runs-on: ubuntu-latest
     steps:
       - name: Baixar repositório
@@ -67,13 +69,19 @@ jobs:
           print(f"Extraídos {len(entries)} arquivos.")
           PY
 
-      - name: Remover ZIP de entrada e registrar fontes
+      - name: Registrar conteúdo da workflow de construção
+        run: |
+          echo "----- BEGIN SAVANA BUILD WORKFLOW -----"
+          cat .github/workflows/build-iso.yml
+          echo "----- END SAVANA BUILD WORKFLOW -----"
+
+      - name: Registrar fontes sem substituir permissões de workflow
         run: |
           rm -f "${{ steps.source.outputs.zip }}"
-          rmdir incoming 2>/dev/null || true
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
+          git rm --cached -f -- .github/workflows/build-iso.yml
           if git diff --cached --quiet; then
             echo "Nenhuma alteração para registrar."
           else
