@@ -1,0 +1,66 @@
+name: Construir Savana Lion (ISO)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "build/**"
+      - "overlay/**"
+      - "ui/**"
+      - "plymouth/**"
+      - "assets/**"
+      - "grub/**"
+      - ".github/workflows/build-iso.yml"
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: savana-iso-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build ISO x86_64
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Preparar espaço e ferramentas
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ca-certificates
+          df -h
+
+      - name: Construir sistema base
+        run: sudo -E env W=/work bash build/01-base.sh
+
+      - name: Gerar imagem ISO
+        run: sudo -E env W=/work OUT="$GITHUB_WORKSPACE/dist" bash build/02-iso.sh
+
+      - name: Validar ISO e checksum
+        run: |
+          test -s dist/savana-lion.iso
+          (cd dist && sha256sum -c savana-lion.iso.sha256)
+          ls -lh dist/
+
+      - name: Publicar artefato
+        uses: actions/upload-artifact@v4
+        with:
+          name: savana-lion-iso
+          path: |
+            dist/savana-lion.iso
+            dist/savana-lion.iso.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+      - name: Anexar ISO à Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${GITHUB_REF_NAME}" dist/savana-lion.iso dist/savana-lion.iso.sha256 --title "Savana Lion ${GITHUB_REF_NAME}" --generate-notes
