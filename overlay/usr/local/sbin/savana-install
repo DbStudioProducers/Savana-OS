@@ -1,0 +1,89 @@
+#!/bin/bash
+# Savana Lion - instalador. Apaga o disco indicado, copia o sistema em execução e instala o GRUB.
+# Por padrão o disco fica inicializável em computadores BIOS (legado) E UEFI (modo "portátil"), o que serve
+# para pendrive ou HD externo. Secure Boot precisa estar desativado.
+# Uso: SAVANA_PASS=senha savana-install --disk /dev/sdX --user nome --host maquina [--src /] [--both|--bios|--uefi]
+set -uo pipefail
+SRC=/; DISK=; USERN=savana; HOSTN=savana-lion; MODE=both
+while [ $# -gt 0 ]; do case "$1" in
+  --disk) DISK=$2; shift 2;; --user) USERN=$2; shift 2;; --host) HOSTN=$2; shift 2;; --src) SRC=$2; shift 2;;
+  --both) MODE=both; shift;; --bios) MODE=bios; shift;; --uefi) MODE=uefi; shift;; *) echo "opção desconhecida: $1"; exit 2;; esac; done
+PASS=${SAVANA_PASS:-}
+T=/mnt/savana-target
+step(){ echo "@@STEP $1"; echo ">> $1"; }
+fail(){ echo "ERRO: $1"; echo "@@FAIL $1"; cleanup; exit 1; }
+cleanup(){ for m in run sys proc dev/pts dev boot/efi ""; do umount -l "$T/$m" 2>/dev/null; done; }
+[ -b "$DISK" ] || fail "disco inválido: $DISK"
+[ -n "$PASS" ] || fail "senha vazia"
+[[ "$USERN" =~ ^[a-z_][a-z0-9_-]{0,30}$ ]] || fail "nome de usuário inválido"
+# nunca instalar no disco do qual o sistema está rodando
+LIVEDEV=$(findmnt -n -o SOURCE /cdrom 2>/dev/null | sed 's/p\?[0-9]*$//')
+[ -n "$LIVEDEV" ] && [ "$LIVEDEV" = "$DISK" ] && fail "esse é o disco de instalação (live)"
+P=$DISK; case "$DISK" in *nvme*|*mmcblk*|*loop*) P="${DISK}p";; esac
+
+step "1/6 Particionando $DISK (modo: $MODE)"
+umount -l ${DISK}* 2>/dev/null; wipefs -af "$DISK" >/dev/null 2>&1; sgdisk -Z "$DISK" >/dev/null 2>&1
+case $MODE in
+  both) sgdisk -n1:0:+1M -t1:ef02 -c1:bios -n2:0:+512M -t2:ef00 -c2:EFI -n3:0:0 -t3:8300 -c3:SAVANA "$DISK" >/dev/null || fail "sgdisk"
+        EFI=${P}2; ROOT=${P}3;;
+  uefi) sgdisk -n1:0:+512M -t1:ef00 -c1:EFI -n2:0:0 -t2:8300 -c2:SAVANA "$DISK" >/dev/null || fail "sgdisk"
+        EFI=${P}1; ROOT=${P}2;;
+  bios) sgdisk -n1:0:+1M -t1:ef02 -c1:bios -n2:0:0 -t2:8300 -c2:SAVANA "$DISK" >/dev/null || fail "sgdisk"
+        EFI=; ROOT=${P}2;;
+esac
+partprobe "$DISK" 2>/dev/null; udevadm settle 2>/dev/null; sleep 1
+step "2/6 Formatando"
+mkfs.ext4 -F -q -L SAVANA "$ROOT" || fail "mkfs.ext4"
+[ -n "$EFI" ] && { mkfs.vfat -F32 -n EFI "$EFI" >/dev/null || fail "mkfs.vfat"; }
+mkdir -p $T; mount "$ROOT" $T || fail "mount raiz"
+[ -n "$EFI" ] && { mkdir -p $T/boot/efi; mount "$EFI" $T/boot/efi || fail "mount EFI"; }
+
+step "3/6 Copiando o sistema (isso demora)"
+rsync -aHAX --info=progress2 --no-inc-recursive \
+  --exclude='/proc/*' --exclude='/sys/*' --exclude='/dev/*' --exclude='/run/*' --exclude='/tmp/*' --exclude='/mnt/*' \
+  --exclude='/media/*' --exclude='/cdrom' --exclude='/rofs' --exclude='/lost+found' --exclude='/home/*/.local/share/savana' \
+  "$SRC"/ $T/ || fail "rsync"
+mkdir -p $T/proc $T/sys $T/dev $T/run $T/tmp $T/mnt $T/media; chmod 1777 $T/tmp
+
+step "4/6 Configurando o sistema instalado"
+KVER=$(ls "$T/lib/modules" | sort -V | tail -1)
+if [ ! -e "$T/boot/vmlinuz-$KVER" ]; then
+  for k in /cdrom/casper/vmlinuz "$SRC/boot/vmlinuz-$KVER" /boot/vmlinuz-$KVER; do [ -f "$k" ] && { cp "$k" "$T/boot/vmlinuz-$KVER"; break; }; done
+fi
+[ -e "$T/boot/vmlinuz-$KVER" ] || fail "kernel não encontrado"
+RU=$(blkid -s UUID -o value "$ROOT"); EU=; [ -n "$EFI" ] && EU=$(blkid -s UUID -o value "$EFI")
+{ echo "UUID=$RU / ext4 defaults,noatime 0 1"; [ -n "$EU" ] && echo "UUID=$EU /boot/efi vfat umask=0077,nofail 0 1"; } > $T/etc/fstab
+echo "$HOSTN" > $T/etc/hostname; printf '127.0.0.1 localhost\n127.0.1.1 %s\n' "$HOSTN" > $T/etc/hosts
+rm -f $T/etc/machine-id; : > $T/etc/machine-id
+for m in dev dev/pts proc sys run; do mount --bind /$m $T/$m; done
+cp /etc/resolv.conf $T/etc/resolv.conf 2>/dev/null
+# usuário escolhido (substitui o usuário "savana" da sessão live)
+if [ "$USERN" != savana ]; then
+  chroot $T usermod -l "$USERN" -d "/home/$USERN" -m savana && chroot $T groupmod -n "$USERN" savana
+  rm -f $T/etc/sudoers.d/savana; echo "$USERN ALL=(ALL) NOPASSWD:ALL" > $T/etc/sudoers.d/$USERN; chmod 440 $T/etc/sudoers.d/$USERN
+  sed -i "s/--autologin savana/--autologin $USERN/" $T/etc/systemd/system/getty@tty1.service.d/autologin.conf
+fi
+sed -i 's/\[ "$(id -un)" = "savana" \]/[ "$(id -u)" = "1000" ]/' $T/etc/profile.d/zz-savana-session.sh
+echo "$USERN:$PASS" | chroot $T chpasswd || fail "senha"
+rm -f $T/etc/casper.conf
+chroot $T systemd-machine-id-setup >/dev/null 2>&1
+chroot $T update-initramfs -c -k "$KVER" 2>&1 | tail -2 || fail "initramfs"
+
+step "5/6 Instalando o carregador de boot (GRUB)"
+sed -i 's/^GRUB_CMDLINE_LINUX_DEFAULT=.*/GRUB_CMDLINE_LINUX_DEFAULT="quiet splash loglevel=3"/;s/^GRUB_TIMEOUT_STYLE=.*/GRUB_TIMEOUT_STYLE=hidden/' $T/etc/default/grub 2>/dev/null
+grep -q '^GRUB_TIMEOUT=' $T/etc/default/grub && sed -i 's/^GRUB_TIMEOUT=.*/GRUB_TIMEOUT=0/' $T/etc/default/grub || echo 'GRUB_TIMEOUT=0' >> $T/etc/default/grub
+echo 'GRUB_DISTRIBUTOR="Savana Lion"' >> $T/etc/default/grub
+if [ -n "$EFI" ]; then   # --removable: funciona em qualquer PC UEFI, sem depender de entradas na NVRAM
+  chroot $T grub-install --target=x86_64-efi --efi-directory=/boot/efi --removable --no-nvram >/dev/null 2>&1 || fail "grub-install (UEFI)"
+fi
+if [ "$MODE" != uefi ]; then
+  chroot $T grub-install --target=i386-pc "$DISK" >/dev/null 2>&1 || fail "grub-install (BIOS)"
+fi
+chroot $T update-grub 2>&1 | tail -3
+# garante que o kernel procure a raiz pelo UUID (o nome /dev/sdX muda entre computadores)
+sed -i "s#root=/dev/[A-Za-z0-9/_-]*#root=UUID=$RU#g" $T/boot/grub/grub.cfg
+grep -q "$RU" $T/boot/grub/grub.cfg || fail "grub.cfg sem a partição raiz"
+
+step "6/6 Finalizando"
+sync; cleanup; sync
+echo "@@DONE"; echo "Instalação concluída. Remova a mídia de instalação e reinicie."

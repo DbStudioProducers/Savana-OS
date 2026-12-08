@@ -1,0 +1,25 @@
+# Savana Lion - tema de inicialização (fundo preto, logo centralizada e barra de progresso)
+Window.SetBackgroundTopColor(0, 0, 0);
+Window.SetBackgroundBottomColor(0, 0, 0);
+
+logo.image = Image("logo.png");
+logo.sprite = Sprite(logo.image);
+logo.x = Window.GetX() + Window.GetWidth() / 2 - logo.image.GetWidth() / 2;
+logo.y = Window.GetY() + Window.GetHeight() / 2 - logo.image.GetHeight() / 2 - 40;
+logo.sprite.SetPosition(logo.x, logo.y, 10);
+
+bar.bg = Image("bar-bg.png");
+bar.fg = Image("bar-fg.png");
+bar.x = Window.GetX() + Window.GetWidth() / 2 - bar.bg.GetWidth() / 2;
+bar.y = logo.y + logo.image.GetHeight() + 56;
+bar.bgsprite = Sprite(bar.bg);
+bar.bgsprite.SetPosition(bar.x, bar.y, 10);
+bar.fgsprite = Sprite();
+bar.fgsprite.SetPosition(bar.x, bar.y, 11);
+
+fun progress_callback(duration, progress) {
+    w = Math.Int(bar.bg.GetWidth() * progress);
+    if (w < 1) w = 1;
+    bar.fgsprite.SetImage(bar.fg.Scale(w, bar.fg.GetHeight()));
+}
+Plymouth.SetBootProgressFunction(progress_callback);

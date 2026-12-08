@@ -1,0 +1,147 @@
+#!/usr/bin/env python3
+"""Savana Lion - shell gráfico: abre a interface em tela cheia, liga a ponte do sistema e hospeda as páginas
+reais do Navegador (WebViews nativas posicionadas sobre a área de conteúdo da janela do Navegador)."""
+import json, os, secrets, sys, threading
+import gi
+gi.require_version('Gtk', '3.0')
+gi.require_version('WebKit2', '4.1')
+from gi.repository import Gtk, GLib, WebKit2
+
+sys.path.insert(0, '/usr/share/savana')
+import savana_bridge as B
+
+TOKEN = secrets.token_hex(16)
+srv = B.make_server(TOKEN)
+PORT = srv.server_address[1]
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+
+BASE = os.path.expanduser('~/.local/share/savana')
+os.makedirs(BASE + '/web', exist_ok=True)
+
+
+def ctx(path):
+    dm = WebKit2.WebsiteDataManager(base_data_directory=path, base_cache_directory=path + '/cache')
+    return WebKit2.WebContext.new_with_website_data_manager(dm)
+
+
+ui_ctx, web_ctx = ctx(BASE + '/ui'), ctx(BASE + '/web')
+try:
+    web_ctx.get_cookie_manager().set_persistent_storage(BASE + '/web/cookies.txt', WebKit2.CookiePersistentStorage.TEXT)
+except Exception:  # noqa
+    pass
+
+ucm = WebKit2.UserContentManager()
+ucm.register_script_message_handler('savana')
+ui = WebKit2.WebView(web_context=ui_ctx, user_content_manager=ucm)
+st = ui.get_settings()
+st.set_allow_file_access_from_file_urls(True)
+st.set_allow_universal_access_from_file_urls(True)
+st.set_enable_developer_extras(False)
+for name in ('set_hardware_acceleration_policy',):
+    try:
+        getattr(st, name)(WebKit2.HardwareAccelerationPolicy.NEVER)
+    except Exception:  # noqa
+        pass
+ui.connect('context-menu', lambda *a: True)
+
+win = Gtk.Window()
+win.set_title('Savana')
+win.set_decorated(False)
+ov = Gtk.Overlay()
+ov.add(ui)
+win.add(ov)
+win.fullscreen()
+win.connect('destroy', Gtk.main_quit)
+
+views = {}
+
+
+def send(evt):
+    ui.run_javascript('window.savanaEvt&&savanaEvt(%s)' % json.dumps(evt), None, None, None)
+
+
+def policy(v, dec, typ):
+    if typ == WebKit2.PolicyDecisionType.NEW_WINDOW_ACTION:   # links com target=_blank abrem na mesma aba
+        uri = dec.get_navigation_action().get_request().get_uri()
+        dec.ignore()
+        v.load_uri(uri)
+        return True
+    return False
+
+
+def mkview(vid, url):
+    v = WebKit2.WebView.new_with_context(web_ctx)
+    s = v.get_settings()
+    try:
+        s.set_hardware_acceleration_policy(WebKit2.HardwareAccelerationPolicy.NEVER)
+    except Exception:  # noqa
+        pass
+    s.set_javascript_can_open_windows_automatically(False)
+    v.set_halign(Gtk.Align.START)
+    v.set_valign(Gtk.Align.START)
+    v.set_size_request(10, 10)
+    ov.add_overlay(v)
+    ov.set_overlay_pass_through(v, False)
+
+    def upd(*a):
+        send({'k': 'nav', 'id': vid, 't': v.get_title() or '', 'u': v.get_uri() or '',
+              'bk': v.can_go_back(), 'fw': v.can_go_forward(), 'l': v.is_loading()})
+    for sig in ('notify::title', 'notify::uri', 'load-changed'):
+        v.connect(sig, upd)
+    v.connect('decide-policy', policy)
+    views[vid] = v
+    v.load_uri(url)
+    v.hide()
+
+
+def on_msg(m, val):
+    try:
+        js = val.get_js_value() if hasattr(val, 'get_js_value') else val
+        d = json.loads(js.to_string())
+    except Exception:  # noqa
+        return
+    a, vid = d.get('a'), d.get('id')
+    v = views.get(vid)
+    if a == 'nav.open':
+        mkview(vid, d['url'])
+    elif a == 'nav.go' and v:
+        v.load_uri(d['url'])
+    elif a == 'nav.back' and v:
+        v.go_back()
+    elif a == 'nav.fwd' and v:
+        v.go_forward()
+    elif a == 'nav.reload' and v:
+        v.reload()
+    elif a == 'nav.close' and v:
+        ov.remove(v)
+        v.destroy()
+        views.pop(vid, None)
+    elif a == 'nav.show':
+        for k, w in views.items():
+            if k == vid and d.get('v'):
+                w.set_margin_start(int(d['x']))
+                w.set_margin_top(int(d['y']))
+                w.set_size_request(max(int(d['w']), 10), max(int(d['h']), 10))
+                w.show()
+            else:
+                w.hide()
+
+
+ucm.connect('script-message-received::savana', on_msg)
+ui.load_uri('file:///usr/share/savana/shell/index.html#bridge=%d,%s' % (PORT, TOKEN))
+
+TEST_NAV = os.environ.get('SAVANA_TEST_NAV')
+if TEST_NAV:   # autoteste: abre uma página real numa WebView nativa e registra o resultado
+    def _test():
+        mkview('t', TEST_NAV)
+        v = views['t']
+        v.set_margin_start(100); v.set_margin_top(120); v.set_size_request(900, 500); v.show()
+        def _log(*a):
+            open('/tmp/savana-nav-test.log', 'a').write('%s | %s | carregando=%s\n' % (v.get_uri(), v.get_title(), v.is_loading()))
+        v.connect('load-changed', _log)
+        return False
+    GLib.timeout_add_seconds(25, _test)
+win.show_all()
+for w in views.values():
+    w.hide()
+Gtk.main()
