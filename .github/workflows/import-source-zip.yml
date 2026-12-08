@@ -1,0 +1,83 @@
+name: Importar ZIP do Savana OS
+
+on:
+  push:
+    paths:
+      - "incoming/*.zip"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: savana-source-import
+  cancel-in-progress: false
+
+jobs:
+  import:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, 'Upload Savana OS source ZIP')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar repositório
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Localizar e validar ZIP
+        id: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          ZIP="$(find incoming -maxdepth 1 -type f -name '*.zip' -print -quit 2>/dev/null || true)"
+          if [ -z "$ZIP" ]; then
+            echo "::error::Nenhum ZIP encontrado em incoming/. Envie o arquivo Savana OS para essa pasta."
+            exit 1
+          fi
+          echo "zip=$ZIP" >> "$GITHUB_OUTPUT"
+
+      - name: Extrair com validação de segurança
+        env:
+          ZIP_PATH: ${{ steps.source.outputs.zip }}
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, stat, zipfile
+          archive = os.environ["ZIP_PATH"]
+          root = pathlib.Path(".").resolve()
+          with zipfile.ZipFile(archive) as z:
+              bad = z.testzip()
+              if bad:
+                  raise SystemExit(f"ZIP corrompido: {bad}")
+              entries = [i for i in z.infolist() if not i.is_dir()]
+              if not entries:
+                  raise SystemExit("O ZIP não contém arquivos.")
+              for info in entries:
+                  name = info.filename.replace("\\", "/")
+                  p = pathlib.PurePosixPath(name)
+                  if p.is_absolute() or ".." in p.parts:
+                      raise SystemExit(f"Caminho inseguro no ZIP: {name}")
+                  if (info.external_attr >> 16) & 0o170000 == stat.S_IFLNK:
+                      raise SystemExit(f"Link simbólico não permitido: {name}")
+                  target = (root / pathlib.Path(*p.parts)).resolve()
+                  if root not in target.parents and target != root:
+                      raise SystemExit(f"Destino fora do repositório: {name}")
+                  target.parent.mkdir(parents=True, exist_ok=True)
+                  with z.open(info) as src, open(target, "wb") as dst:
+                      dst.write(src.read())
+                  if info.external_attr >> 16 & 0o111:
+                      target.chmod(target.stat().st_mode | 0o755)
+          print(f"Extraídos {len(entries)} arquivos.")
+          PY
+
+      - name: Remover ZIP de entrada e registrar fontes
+        run: |
+          rm -f "${{ steps.source.outputs.zip }}"
+          rmdir incoming 2>/dev/null || true
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Nenhuma alteração para registrar."
+          else
+            git commit -m "Import Savana OS source from ZIP"
+            git push
+          fi
