@@ -55,13 +55,13 @@ jobs:
           sys.path.insert(0, "overlay/usr/share/savana")
           import savana_bridge
           sample = "IN-USE: *\\nBSSID: AA:BB:CC:DD:EE:FF\\nSSID: Cafe: 5G\\nSIGNAL: 87\\nSECURITY: WPA2\\n\\n"
-          with patch.object(savana_bridge, "sh", side_effect=[(0, ""), (0, sample)]) as mocked:
+          with patch.object(savana_bridge, "sh", side_effect=[(0, ""), (0, ""), (0, sample)]) as mocked:
               result = savana_bridge.wifi_networks()
           assert len(result["networks"]) == 1, result
           assert result["networks"][0]["ssid"] == "Cafe: 5G", result
           assert result["networks"][0]["bssid"] == "AA:BB:CC:DD:EE:FF", result
           assert any("--rescan" in call.args[0] and "yes" in call.args[0] for call in mocked.call_args_list)
-          with patch.object(savana_bridge, "sh", side_effect=[(0, ""), (10, "Error: No Wi-Fi device found.")]):
+          with patch.object(savana_bridge, "sh", side_effect=[(0, ""), (0, ""), (10, "Error: No Wi-Fi device found.")]):
               failed = savana_bridge.wifi_networks()
           assert failed["error"] and "No Wi-Fi device" in failed["out"], failed
           print("Wi-Fi scan parser tests: OK")
