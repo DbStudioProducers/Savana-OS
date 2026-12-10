@@ -5,7 +5,7 @@ After=NetworkManager.service
 
 [Service]
 Type=oneshot
-ExecStart=/usr/sbin/rfkill unblock all
+ExecStart=/usr/sbin/rfkill unblock wifi
 ExecStart=/usr/bin/nmcli radio wifi on
 RemainAfterExit=yes
 
