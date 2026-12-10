@@ -153,6 +153,9 @@ def network_status():
 
 
 def wifi_networks():
+    # Remove bloqueio lógico de rádio antes da varredura; bloqueio físico continua sendo reportado pelo NetworkManager.
+    sh(['rfkill', 'unblock', 'wifi'])
+    sh(['nmcli', 'radio', 'wifi', 'on'])
     # Solicita uma varredura real e aguarda o NetworkManager atualizar a lista.
     code, out = sh(['nmcli', '--wait', '25', '--mode', 'multiline', '--fields',
                     'IN-USE,BSSID,SSID,SIGNAL,SECURITY', 'device', 'wifi', 'list', '--rescan', 'yes'], timeout=35)
