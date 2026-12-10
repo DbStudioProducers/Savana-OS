@@ -6,6 +6,9 @@ W=${W:-/work}; R=$W/rootfs
 HERE=$(cd "$(dirname "$0")/.." && pwd); OUT=${OUT:-$HERE/dist}; mkdir -p "$OUT"
 echo ">> aplicando overlay"
 rsync -a "$HERE/overlay/" "$R/"
+# Ativar a inicialização de rede somente depois que o serviço do overlay existir.
+mkdir -p "$R/etc/systemd/system/multi-user.target.wants"
+ln -sfn /etc/systemd/system/savana-network-init.service "$R/etc/systemd/system/multi-user.target.wants/savana-network-init.service"
 chmod +x "$R/usr/local/bin/savana-shell" "$R/usr/local/sbin/savana-install"
 mkdir -p "$R/usr/share/savana/shell" "$R/usr/share/savana/ui"
 if [ -f "$HERE/ui/index.html" ]; then cp "$HERE/ui/index.html" "$R/usr/share/savana/shell/index.html"; else cp "$(dirname "$HERE")/savana-lion-cmd.html" "$R/usr/share/savana/shell/index.html"; fi

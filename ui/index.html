@@ -904,11 +904,13 @@ const closeAll=()=>{Object.values(open).forEach(w=>w.remove());for(const k in op
 $('#lg').onclick=e=>dd(e.currentTarget,[['Sobre este Savana',()=>win('sob')],['Configurações…',()=>win('set')],...(BR.on?[['Instalar Savana…',()=>win('ins')]]:[]),'-',['Bloquear tela',()=>lock()],['Reiniciar…',()=>pwr('reboot')],['Desligar…',()=>pwr('poweroff')]]);
 // central de controle
 const cc=$('#ccp');
-function ccR(){cc.innerHTML=`<div class="tg"><button data-t="wifi" class="${ST.wifi?'on':''}"><b>Wi‑Fi</b><small>${ST.wifi?'Savana‑Rede':'Desligado'}</small></button><button data-t="dnd" class="${ST.dnd?'on':''}"><b>Não perturbe</b><small>${ST.dnd?'Ligado':'Desligado'}</small></button></div><label>Brilho<input type="range" data-s="br" min="30" max="100" value="${ST.br}"></label><label>Som<input type="range" data-s="vol" min="0" max="100" value="${ST.vol}"></label><button class="wide" data-t="th">Alternar claro e escuro</button>`}
-$('#cc').onclick=()=>{ccR();cc.hidden=!cc.hidden};
-cc.onclick=e=>{const b=e.target.closest('[data-t]');if(!b)return;const t=b.dataset.t;
- if(t==='wifi'){ST.wifi=!ST.wifi;if(BR.on)br('net/wifi',{on:ST.wifi});document.dispatchEvent(new Event('net'));toast('Wi‑Fi',ST.wifi?'Conectado à Savana‑Rede':'Desconectado')}
- if(t==='dnd')ST.dnd=!ST.dnd;if(t==='th')ST.th=dark()?'light':'dark';save();applyAll();ccR()};
+function ccR(){cc.innerHTML=`<div class="tg"><button data-t="wifi" class="${ST.wifi?'on':''}"><b>Wi‑Fi</b><small>${ST.wifi?'Verificando rede…':'Desligado'}</small></button><button data-t="networks"><b>Redes disponíveis</b><small>Procurar e conectar</small></button><button data-t="dnd" class="${ST.dnd?'on':''}"><b>Não perturbe</b><small>${ST.dnd?'Ligado':'Desligado'}</small></button></div><label>Brilho<input type="range" data-s="br" min="30" max="100" value="${ST.br}"></label><label>Som<input type="range" data-s="vol" min="0" max="100" value="${ST.vol}"></label><button class="wide" data-t="th">Alternar claro e escuro</button>`}
+const netRefresh=async()=>{if(!BR.on)return;const n=await br('net/status');if(n.err)return;ST.wifi=!!n.wifi_enabled;const w=cc.querySelector('[data-t=wifi] small');if(w)w.textContent=n.wifi_connected?'Conectado: '+n.ssid:(n.wifi_enabled?'Ligado — sem conexão':'Desligado');const b=cc.querySelector('[data-t=wifi]');if(b)b.classList.toggle('on',ST.wifi)};
+$('#cc').onclick=()=>{ccR();cc.hidden=!cc.hidden;if(!cc.hidden)netRefresh()};
+cc.onclick=async e=>{const b=e.target.closest('[data-t]');if(!b)return;const t=b.dataset.t;
+ if(t==='wifi'){if(BR.on){const n=await br('net/status');const r=await br('net/wifi',{on:!(n.wifi_enabled)});if(r.error)toast('Wi‑Fi',r.out||'Não foi possível alterar o rádio Wi‑Fi');await netRefresh()}else{ST.wifi=!ST.wifi;save();}document.dispatchEvent(new Event('net'))}
+ if(t==='networks'){if(!BR.on){toast('Rede','Disponível na versão inicializada pelo sistema');return}const r=await br('net/list');const names=(r.networks||[]).map(x=>x.ssid+' ('+x.signal+'%)').join('\\n');if(!names){toast('Wi‑Fi',r.out||'Nenhuma rede encontrada');return}const ssid=prompt('Redes encontradas:\\n'+names+'\\n\\nDigite o SSID exato:');if(!ssid)return;const password=prompt('Senha da rede (deixe vazio se for aberta):');if(password===null)return;const c=await br('net/connect',{ssid,password});toast('Wi‑Fi',c.error?(c.out||'Falha ao conectar'):'Solicitação de conexão enviada');await netRefresh()}
+ if(t==='dnd')ST.dnd=!ST.dnd;if(t==='th')ST.th=dark()?'light':'dark';save();applyAll();ccR();if(BR.on)netRefresh()};
 cc.oninput=e=>{const s=e.target.dataset.s;if(s){ST[s]=+e.target.value;applyAll();save()}};
 // energia e bloqueio
 const bt=$('#bt');

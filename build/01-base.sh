@@ -37,7 +37,7 @@ dpkg --add-architecture i386
 apt-get update -qq
 apt-get install -y -qq --no-install-recommends linux-image-generic initramfs-tools casper plymouth locales sudo kmod udev \
     less nano iproute2 iputils-ping curl ca-certificates tzdata kbd \
-    libpam-systemd dbus-user-session polkitd udisks2 network-manager wpasupplicant \
+    libpam-systemd dbus-user-session polkitd udisks2 network-manager wpasupplicant linux-firmware iw rfkill wireless-regdb \
     cage xwayland python3-gi gir1.2-gtk-3.0 gir1.2-webkit2-4.1 libgl1-mesa-dri libegl1 libgbm1 \
     fonts-dejavu-core fonts-liberation fonts-inter \
     ntfs-3g exfatprogs dosfstools e2fsprogs rsync parted gdisk grub-pc-bin grub-efi-amd64-bin grub-common grub2-common \
@@ -63,13 +63,12 @@ echo 'savana ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/savana; chmod 440 /etc/sud
 printf 'export USERNAME="savana"\nexport USERFULLNAME="Savana"\nexport HOST="savana-lion"\nexport BUILD_SYSTEM="Ubuntu"\nexport FLAVOUR="Savana"\n' > /etc/casper.conf
 mkdir -p /etc/systemd/system/getty@tty1.service.d
 printf '[Service]\nExecStart=\nExecStart=-/sbin/agetty --autologin savana --noclear %%I $TERM\n' > /etc/systemd/system/getty@tty1.service.d/autologin.conf
-systemctl enable NetworkManager >/dev/null 2>&1 || true
+systemctl enable NetworkManager.service >/dev/null 2>&1 || true
 systemctl mask apt-daily.timer apt-daily-upgrade.timer motd-news.timer >/dev/null 2>&1 || true
 mkdir -p /etc/plymouth; printf '[Daemon]\nTheme=savana\nShowDelay=0\n' > /etc/plymouth/plymouthd.conf
 ln -sf /usr/share/plymouth/themes/savana/savana.plymouth /usr/share/plymouth/themes/default.plymouth
 update-initramfs -u -k all
-# enxugar: firmwares de servidores/celulares e documentação
-cd /usr/lib/firmware && rm -rf mellanox qed netronome liquidio qcom cxgb4 bnx2x 2>/dev/null; cd /
+# preservar o conjunto completo de firmwares: necessário para placas Ethernet e Wi-Fi variadas
 rm -rf /usr/share/doc/* /usr/share/man/* /usr/share/info/* 2>/dev/null || true
 apt-get clean; rm -rf /var/lib/apt/lists/*
 echo CFG_OK
