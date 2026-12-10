@@ -153,20 +153,33 @@ def network_status():
 
 
 def wifi_networks():
+    # Remove bloqueio lógico de rádio antes da varredura; bloqueio físico continua sendo reportado pelo NetworkManager.
+    sh(['rfkill', 'unblock', 'wifi'])
     sh(['nmcli', 'radio', 'wifi', 'on'])
-    sh(['nmcli', 'device', 'wifi', 'rescan'], timeout=20)
-    code, out = sh(['nmcli', '-t', '-f', 'SSID,SIGNAL,SECURITY', 'device', 'wifi', 'list'], timeout=30)
-    networks = []
+    # Solicita uma varredura real e aguarda o NetworkManager atualizar a lista.
+    code, out = sh(['nmcli', '--wait', '25', '--mode', 'multiline', '--fields',
+                    'IN-USE,BSSID,SSID,SIGNAL,SECURITY', 'device', 'wifi', 'list', '--rescan', 'yes'], timeout=35)
+    networks, item = [], {}
     if code == 0:
-        seen = set()
-        for line in out.splitlines():
-            p = line.split(':', 2)
-            if not p or not p[0] or p[0] in seen:
+        # O modo multiline evita quebrar SSIDs que contenham dois-pontos.
+        for line in out.splitlines() + ['']:
+            if not line.strip():
+                if item.get('ssid') and item['ssid'] not in ('--', '<hidden>'):
+                    networks.append(item)
+                item = {}
                 continue
-            seen.add(p[0])
-            networks.append({'ssid': p[0], 'signal': p[1] if len(p) > 1 else '',
-                             'security': p[2] if len(p) > 2 else ''})
-    return {'networks': networks, 'out': out if code else ''}
+            key, sep, value = line.partition(':')
+            if not sep:
+                continue
+            key, value = key.strip().lower().replace('-', '_'), value.strip()
+            if key in ('in_use', 'bssid', 'ssid', 'signal', 'security'):
+                item[key] = value
+        # Uma mesma rede pode aparecer em vários pontos de acesso.
+        networks.sort(key=lambda x: int(x.get('signal') or 0), reverse=True)
+    diagnostic = out.strip() if code != 0 else ''
+    if code == 0 and not networks:
+        diagnostic = 'A varredura terminou, mas nenhuma rede Wi-Fi visível foi encontrada.'
+    return {'networks': networks, 'out': diagnostic, 'error': code != 0}
 
 
 # ---------- sistema ----------
@@ -377,13 +390,26 @@ class H(BaseHTTPRequestHandler):
             if r == 'net/connect':
                 ssid = str(body.get('ssid', '')).strip()
                 password = str(body.get('password', ''))
+                bssid = str(body.get('bssid', '')).strip()
+                interface = str(body.get('interface', '')).strip()
                 if not ssid or len(ssid) > 128 or '\\x00' in ssid:
                     return self._json({'err': 'SSID inválido'}, 400)
-                argv = ['nmcli', '--wait', '45', 'device', 'wifi', 'connect', ssid]
+                if bssid and not re.fullmatch(r'(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}', bssid):
+                    return self._json({'err': 'BSSID inválido'}, 400)
+                if interface and not re.fullmatch(r'[A-Za-z0-9_.:-]{1,32}', interface):
+                    return self._json({'err': 'Interface de rede inválida'}, 400)
+                argv = ['nmcli', '--wait', '60', 'device', 'wifi', 'connect', ssid]
                 if password:
                     argv += ['password', password]
-                code, out = sh(argv, 60)
-                return self._json({'out': out, 'error': code != 0, 'status': network_status()})
+                if interface:
+                    argv += ['ifname', interface]
+                if bssid:
+                    argv += ['bssid', bssid]
+                code, out = sh(argv, 70)
+                status = network_status()
+                return self._json({'out': out.strip(), 'error': code != 0,
+                                   'connected': bool(status.get('wifi_connected') and status.get('ssid') == ssid),
+                                   'status': status})
             if r == 'power':
                 a = 'reboot' if body.get('a') == 'reboot' else 'poweroff'
                 subprocess.Popen(['sudo', '-n', 'systemctl', a])
