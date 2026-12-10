@@ -332,6 +332,39 @@ class H(BaseHTTPRequestHandler):
                 return self._json(disks())
             if r == 'mount':
                 return self._json(mount(body['dev']))
+            if r == 'devices':
+                _, pci = sh(['lspci', '-nn'], timeout=10)
+                _, usb = sh(['lsusb'], timeout=10)
+                _, blocks = sh(['lsblk', '-J', '-o', 'NAME,PATH,SIZE,TYPE,FSTYPE,LABEL,MOUNTPOINT,MODEL,TRAN'], timeout=10)
+                _, interfaces = sh(['ip', '-brief', 'link'])
+                _, netdev = sh(['nmcli', '-t', '-f', 'DEVICE,TYPE,STATE,CONNECTION', 'device', 'status'])
+                return self._json({'pci': pci.splitlines(), 'usb': usb.splitlines(),
+                    'storage': json.loads(blocks) if blocks.strip() else {'blockdevices': []},
+                    'interfaces': interfaces.splitlines(), 'network': netdev.splitlines()})
+            if r == 'processes':
+                _, out = sh(['ps', '-eo', 'pid,ppid,comm,%cpu,%mem,stat,etime', '--sort=-%cpu'], timeout=10)
+                lines = out.splitlines()
+                items = []
+                for line in lines[1:201]:
+                    p = line.split(None, 6)
+                    if len(p) == 7:
+                        try:
+                            items.append({'pid': int(p[0]), 'ppid': int(p[1]), 'name': p[2],
+                                'cpu': p[3], 'mem': p[4], 'state': p[5], 'elapsed': p[6]})
+                        except ValueError:
+                            pass
+                return self._json({'processes': items})
+            if r == 'process/kill':
+                pid = int(body.get('pid', 0))
+                if pid <= 1 or pid == os.getpid():
+                    return self._json({'err': 'PID protegido ou inválido'}, 400)
+                try:
+                    os.kill(pid, 15)
+                    return self._json({'ok': True, 'pid': pid})
+                except ProcessLookupError:
+                    return self._json({'err': 'Processo não encontrado'}, 404)
+                except PermissionError:
+                    return self._json({'err': 'Permissão insuficiente'}, 403)
             if r == 'net/status':
                 return self._json(network_status())
             if r == 'net/wifi':
