@@ -46,6 +46,7 @@ jobs:
           html = Path("ui/index.html").read_text()
           scripts = re.findall(r"<script[^>]*>(.*?)</script>", html, re.S)
           assert scripts, "Nenhum script encontrado na interface"
+          assert r"const idx=/^\d+$/" in html, "Seleção numérica de redes Wi-Fi inválida"
           Path("/tmp/savana-ui.js").write_text("\\n".join(scripts))
           PY
           node --check /tmp/savana-ui.js
