@@ -36,7 +36,7 @@ export DEBIAN_FRONTEND=noninteractive LC_ALL=C
 dpkg --add-architecture i386
 apt-get update -qq
 apt-get install -y -qq --no-install-recommends linux-image-generic initramfs-tools casper plymouth locales sudo kmod udev \
-    less nano iproute2 iputils-ping curl ca-certificates tzdata kbd \
+    less nano iproute2 iputils-ping procps pciutils usbutils curl ca-certificates tzdata kbd \
     libpam-systemd dbus-user-session polkitd udisks2 network-manager wpasupplicant linux-firmware iw rfkill wireless-regdb \
     cage xwayland python3-gi gir1.2-gtk-3.0 gir1.2-webkit2-4.1 libgl1-mesa-dri libegl1 libgbm1 \
     fonts-dejavu-core fonts-liberation fonts-inter \
