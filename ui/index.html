@@ -946,10 +946,10 @@ cc.onclick=async e=>{const b=e.target.closest('[data-t]');if(!b)return;const t=b
   if(!BR.on){toast('Rede','Disponível na versão inicializada pelo sistema');return}
   const r=await br('net/list'), nets=r.networks||[];
   if(!nets.length){toast('Busca de redes',r.out||'Nenhuma rede encontrada. Verifique se o Wi‑Fi está ligado e se há uma placa reconhecida.');return}
-  const names=nets.map((x,i)=>(i+1)+'. '+x.ssid+' — '+(x.signal||'?')+'% — '+(x.security||'aberta')+(x.bssid?' — '+x.bssid:'')).join('\\n');
-  const choice=prompt('Redes Wi‑Fi encontradas:\\n\\n'+names+'\\n\\nDigite o número da rede desejada ou o SSID manualmente (para rede oculta):');
+  const names=nets.map((x,i)=>(i+1)+'. '+x.ssid+' — '+(x.signal||'?')+'% — '+(x.security||'aberta')+(x.bssid?' — '+x.bssid:'')).join('\n');
+  const choice=prompt('Redes Wi‑Fi encontradas:\n\n'+names+'\n\nDigite o número da rede desejada ou o SSID manualmente (para rede oculta):');
   if(!choice)return;
-  const idx=/^\\d+$/.test(choice.trim())?Number(choice.trim())-1:-1;
+  const idx=/^\d+$/.test(choice.trim())?Number(choice.trim())-1:-1;
   const selected=idx>=0&&idx<nets.length?nets[idx]:null;
   const ssid=selected?selected.ssid:choice.trim();
   if(!ssid)return;
