@@ -844,7 +844,37 @@ const A={
  sob:{t:'Sobre este Savana',n:'Sobre',g:'set',c:'#70757E,#474B53',w:480,h:250,x:340,y:120,init(b){
   b.innerHTML=`<div class="ab"><div class="mk">${mark}</div><div><h1>Savana Lion</h1><div style="color:var(--ink2)">Versão 1.0 (conceito)</div><dl><dt>Chip</dt><dd>Savana Silício S1</dd><dt>Memória</dt><dd>16 GB</dd><dt>Armazenamento</dt><dd>Savana HD</dd></dl></div></div>`}}
 };
-const APPS=['arq','nav','pho','ctt','cal','not','lem','calc','term','set'];
+A.dev={t:'Gerenciador de Dispositivos',n:'Dispositivos',g:'set',c:'#3985C8,#194D83',w:720,h:500,x:90,y:45,init(b){
+ const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const row=(title,items)=>'<h3 style="margin:14px 0 6px">'+title+'</h3><div class="dvlist">'+(items.length?items.map(x=>'<div class="dvrow">'+esc(x)+'</div>').join(''):'<div class="dvrow mt">Nenhum dispositivo listado</div>')+'</div>';
+ const load=async()=>{b.innerHTML='<p class="mt">Verificando dispositivos…</p>';const [d,n]=await Promise.all([br('devices'),br('net/status')]);if(d.err){b.textContent=d.err;return}
+ const st=d.storage?.blockdevices||[];
+ b.innerHTML='<div class="act"><b>Dispositivos conectados</b><button data-a="refresh">Atualizar</button></div>'+row('Adaptadores e controladores PCI',d.pci||[])+row('Dispositivos USB',d.usb||[])+row('Armazenamento',st.map(x=>[x.name,x.size,x.model,x.fstype,x.mountpoint].filter(Boolean).join(' · ')))+row('Interfaces de rede',d.interfaces||[])+row('Estado da rede',[(n.devices||[]).map(x=>[x.device,x.type,x.state,x.connection].join(' · ')).join(' | '),'IPv4: '+(n.ipv4||[]).map(x=>x.interface+' '+x.address).join(', '),'Rota: '+(n.default_route||'não configurada'),'DNS: '+(n.dns||[]).join(', ')])+'<p class="mt">Ações avançadas de drivers e firmware serão habilitadas conforme suporte do hardware. Dispositivos não são alterados automaticamente.</p>';
+ };
+ b.onclick=e=>{if(e.target.closest('[data-a=refresh]'))load()};load();
+}};
+A.ctrl={t:'Painel de Controle',n:'Painel de Controle',g:'set',c:'#6A7D96,#34445C',w:700,h:480,x:130,y:55,init(b){
+ const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ let tab='system';
+ const render=async()=>{let content='';
+ if(tab==='system'){const x=await br('sys');content='<h2>Sistema</h2><p><b>Computador:</b> '+esc(x.host)+'</p><p><b>Usuário:</b> '+esc(x.user)+'</p><p><b>Kernel:</b> '+esc(x.kernel)+'</p><p><b>Processador:</b> '+esc(x.cpu)+'</p><p><b>Memória total:</b> '+(x.mem/1073741824).toFixed(1)+' GB</p><p><b>Memória disponível:</b> '+(x.free/1073741824).toFixed(1)+' GB</p><button data-a="devices">Abrir Gerenciador de Dispositivos</button><button data-a="tasks">Abrir Gerenciador de Tarefas</button>'}
+ if(tab==='network'){const x=await br('net/status');content='<h2>Rede e Internet</h2><p><b>Rádio Wi-Fi:</b> '+(x.wifi_enabled?'Ligado':'Desligado')+'</p><p><b>SSID:</b> '+esc(x.ssid||'Não conectado')+'</p><p><b>Endereços IP:</b> '+esc((x.ipv4||[]).map(a=>a.interface+' '+a.address).join(', ')||'Nenhum')+'</p><p><b>Rota padrão:</b> '+esc(x.default_route||'Ausente')+'</p><p><b>DNS:</b> '+esc((x.dns||[]).join(', ')||'Não configurado')+'</p><button data-a="wifi">Ligar/Desligar Wi-Fi</button><button data-a="scan">Procurar redes Wi-Fi</button><div id="networks"></div>'}
+ if(tab==='storage'){const x=await br('disks');content='<h2>Armazenamento</h2><pre style="white-space:pre-wrap">'+esc(JSON.stringify(x,null,2))+'</pre><p>Gerencie arquivos e pastas no Meu Computador.</p><button data-a="files">Abrir Meu Computador</button>'}
+ if(tab==='display'){content='<h2>Aparência e tela</h2><p>Personalização visual e densidade de interface.</p><button data-a="theme">Alternar tema claro/escuro</button><p class="mt">Ajustes de resolução dependem do servidor gráfico e do driver detectado.</p>'}
+ b.innerHTML='<div class="act">'+[['system','Sistema'],['network','Rede e Internet'],['storage','Dispositivos e armazenamento'],['display','Aparência']].map(([k,v])=>'<button data-tab="'+k+'" class="'+(tab===k?'on':'')+'">'+v+'</button>').join('')+'</div><div style="padding:16px;overflow:auto">'+content+'</div>';
+ };
+ b.onclick=async e=>{const t=e.target.closest('[data-tab]'),a=e.target.closest('[data-a]');if(t){tab=t.dataset.tab;render();return}if(!a)return;
+ if(a.dataset.a==='devices')win('dev');if(a.dataset.a==='tasks')win('task');if(a.dataset.a==='files')win('arq');if(a.dataset.a==='theme'){ST.th=dark()?'light':'dark';save();applyAll()}
+ if(a.dataset.a==='wifi'){const n=await br('net/status');await br('net/wifi',{on:!n.wifi_enabled});render()}
+ if(a.dataset.a==='scan'){const n=await br('net/list');const el=b.querySelector('#networks');if(el)el.textContent=(n.networks||[]).map(x=>x.ssid+' ('+x.signal+'%)').join(' · ')||n.out||'Nenhuma rede encontrada'}
+ };render();
+}};
+A.task={t:'Gerenciador de Tarefas',n:'Gerenciador de Tarefas',g:'set',c:'#478C70,#205A46',w:760,h:500,x:105,y:50,init(b){
+ const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const load=async()=>{const x=await br('processes');if(x.err){b.textContent=x.err;return}const p=x.processes||[];b.innerHTML='<div class="act"><b>Processos em execução ('+p.length+')</b><button data-a="refresh">Atualizar</button></div><div style="overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr><th>Nome</th><th>PID</th><th>CPU %</th><th>Memória %</th><th>Estado</th><th>Tempo</th><th></th></tr></thead><tbody>'+p.map(v=>'<tr><td>'+esc(v.name)+'</td><td>'+v.pid+'</td><td>'+esc(v.cpu)+'</td><td>'+esc(v.mem)+'</td><td>'+esc(v.state)+'</td><td>'+esc(v.elapsed)+'</td><td><button data-kill="'+v.pid+'">Encerrar</button></td></tr>').join('')+'</tbody></table></div><p class="mt">Exibindo até 200 processos. Encerrar um processo pode causar perda de trabalho não salvo; processos protegidos não podem ser encerrados.</p>'};
+ b.onclick=async e=>{if(e.target.closest('[data-a=refresh]'))load();const k=e.target.closest('[data-kill]');if(k&&confirm('Deseja encerrar o processo PID '+k.dataset.kill+'?')){const r=await br('process/kill',{pid:+k.dataset.kill});if(r.err)toast('Gerenciador de Tarefas',r.err);load()}};load();
+}};
+const APPS=['arq','nav','pho','ctt','cal','not','lem','calc','term','set','dev','ctrl','task'];
 // janelas
 let z=10,FW=null;const open={};
 function focus(w){FW=w;w.style.zIndex=++z;$('#app').textContent=w.dataset.t}
