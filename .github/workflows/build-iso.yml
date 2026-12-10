@@ -2,6 +2,12 @@ name: Construir Savana Lion (ISO)
 
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - "build/**"
+      - "overlay/**"
+      - "ui/**"
+      - ".github/workflows/build-iso.yml"
   push:
     paths:
       - "build/**"
