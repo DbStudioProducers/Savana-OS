@@ -942,7 +942,23 @@ const netRefresh=async()=>{if(!BR.on)return;const n=await br('net/status');if(n.
 $('#cc').onclick=()=>{ccR();cc.hidden=!cc.hidden;if(!cc.hidden)netRefresh()};
 cc.onclick=async e=>{const b=e.target.closest('[data-t]');if(!b)return;const t=b.dataset.t;
  if(t==='wifi'){if(BR.on){const n=await br('net/status');const r=await br('net/wifi',{on:!(n.wifi_enabled)});if(r.error)toast('Wi‑Fi',r.out||'Não foi possível alterar o rádio Wi‑Fi');await netRefresh()}else{ST.wifi=!ST.wifi;save();}document.dispatchEvent(new Event('net'))}
- if(t==='networks'){if(!BR.on){toast('Rede','Disponível na versão inicializada pelo sistema');return}const r=await br('net/list');const names=(r.networks||[]).map(x=>x.ssid+' ('+x.signal+'%)').join('\\n');if(!names){toast('Wi‑Fi',r.out||'Nenhuma rede encontrada');return}const ssid=prompt('Redes encontradas:\\n'+names+'\\n\\nDigite o SSID exato:');if(!ssid)return;const password=prompt('Senha da rede (deixe vazio se for aberta):');if(password===null)return;const c=await br('net/connect',{ssid,password});toast('Wi‑Fi',c.error?(c.out||'Falha ao conectar'):'Solicitação de conexão enviada');await netRefresh()}
+ if(t==='networks'){
+  if(!BR.on){toast('Rede','Disponível na versão inicializada pelo sistema');return}
+  const r=await br('net/list'), nets=r.networks||[];
+  if(!nets.length){toast('Busca de redes',r.out||'Nenhuma rede encontrada. Verifique se o Wi‑Fi está ligado e se há uma placa reconhecida.');return}
+  const names=nets.map((x,i)=>(i+1)+'. '+x.ssid+' — '+(x.signal||'?')+'% — '+(x.security||'aberta')+(x.bssid?' — '+x.bssid:'')).join('\\n');
+  const choice=prompt('Redes Wi‑Fi encontradas:\\n\\n'+names+'\\n\\nDigite o número da rede desejada ou o SSID manualmente (para rede oculta):');
+  if(!choice)return;
+  const idx=/^\\d+$/.test(choice.trim())?Number(choice.trim())-1:-1;
+  const selected=idx>=0&&idx<nets.length?nets[idx]:null;
+  const ssid=selected?selected.ssid:choice.trim();
+  if(!ssid)return;
+  const password=prompt('Senha da rede '+ssid+' (deixe vazio se for aberta):');
+  if(password===null)return;
+  const c=await br('net/connect',{ssid,password,bssid:selected?.bssid||''});
+  toast('Wi‑Fi',c.error?(c.out||'Falha ao conectar'):((c.connected?'Conectado a ':'Conexão concluída: ')+ssid));
+  await netRefresh();
+ }
  if(t==='dnd')ST.dnd=!ST.dnd;if(t==='th')ST.th=dark()?'light':'dark';save();applyAll();ccR();if(BR.on)netRefresh()};
 cc.oninput=e=>{const s=e.target.dataset.s;if(s){ST[s]=+e.target.value;applyAll();save()}};
 // energia e bloqueio
