@@ -36,6 +36,31 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Verificações estáticas de rede e scripts
+        run: |
+          bash -n build/01-base.sh build/02-iso.sh
+          python3 -m py_compile overlay/usr/share/savana/savana_bridge.py
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          html = Path("ui/index.html").read_text()
+          scripts = re.findall(r"<script[^>]*>(.*?)</script>", html, re.S)
+          assert scripts, "Nenhum script encontrado na interface"
+          Path("/tmp/savana-ui.js").write_text("\\n".join(scripts))
+          PY
+          node --check /tmp/savana-ui.js
+          grep -q "A.dev=" ui/index.html
+          grep -q "A.ctrl=" ui/index.html
+          grep -q "A.task=" ui/index.html
+          grep -q "if r == 'devices':" overlay/usr/share/savana/savana_bridge.py
+          grep -q "if r == 'processes':" overlay/usr/share/savana/savana_bridge.py
+          grep -q "pciutils usbutils" build/01-base.sh
+          test -s overlay/etc/NetworkManager/conf.d/10-savana.conf
+          test -s overlay/etc/systemd/system/savana-network-init.service
+          grep -q "linux-firmware" build/01-base.sh
+          grep -q "iproute2" build/01-base.sh
+          ! grep -q "rm -rf mellanox qed netronome liquidio qcom cxgb4 bnx2x" build/01-base.sh
+
       - name: Preparar espaço e ferramentas
         run: |
           sudo apt-get update
@@ -47,6 +72,14 @@ jobs:
 
       - name: Gerar imagem ISO
         run: sudo -E env W=/work OUT="$GITHUB_WORKSPACE/dist" bash build/02-iso.sh
+
+      - name: Validar serviços de rede na imagem
+        run: |
+          test -f /work/rootfs/etc/NetworkManager/conf.d/10-savana.conf
+          test -f /work/rootfs/etc/systemd/system/savana-network-init.service
+          test -L /work/rootfs/etc/systemd/system/multi-user.target.wants/savana-network-init.service
+          test -x /work/rootfs/usr/sbin/rfkill
+          test -x /work/rootfs/usr/bin/nmcli
 
       - name: Validar ISO e checksum
         run: |

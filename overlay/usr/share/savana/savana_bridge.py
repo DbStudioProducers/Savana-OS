@@ -122,6 +122,53 @@ def launch(d):
     return {'pid': p.pid, 'running': p.poll() is None, 'code': p.poll(), 'out': open(log, errors='replace').read()[-4000:]}
 
 
+# ---------- rede: estado real de Ethernet/Wi-Fi ----------
+def network_status():
+    code, out = sh(['nmcli', '-t', '-f', 'DEVICE,TYPE,STATE,CONNECTION', 'device', 'status'])
+    devices = []
+    if code == 0:
+        for line in out.splitlines():
+            p = line.split(':', 3)
+            if len(p) >= 3:
+                devices.append({'device': p[0], 'type': p[1], 'state': p[2], 'connection': p[3] if len(p) > 3 else ''})
+    _, radio = sh(['nmcli', '-t', '-f', 'WIFI', 'radio'])
+    wifi_enabled = radio.strip().lower() == 'enabled'
+    _, active = sh(['nmcli', '-t', '-f', 'ACTIVE,SSID', 'device', 'wifi'])
+    ssid = ''
+    for line in active.splitlines():
+        if line.startswith('yes:'):
+            ssid = line[4:]
+            break
+    _, addresses = sh(['ip', '-4', '-o', 'addr', 'show'])
+    ipv4 = []
+    for line in addresses.splitlines():
+        p = line.split()
+        if len(p) >= 4 and p[1] != 'lo':
+            ipv4.append({'interface': p[1], 'address': p[3]})
+    _, routes = sh(['ip', 'route', 'show', 'default'])
+    _, dns = sh(['sh', '-c', "awk '/^nameserver /{print $2}' /etc/resolv.conf"])
+    return {'devices': devices, 'wifi_enabled': wifi_enabled, 'wifi_connected': bool(ssid),
+            'ssid': ssid, 'ipv4': ipv4, 'default_route': routes.strip(),
+            'dns': dns.splitlines(), 'nm_state': sh(['nmcli', '-t', '-f', 'STATE', 'general'])[1].strip()}
+
+
+def wifi_networks():
+    sh(['nmcli', 'radio', 'wifi', 'on'])
+    sh(['nmcli', 'device', 'wifi', 'rescan'], timeout=20)
+    code, out = sh(['nmcli', '-t', '-f', 'SSID,SIGNAL,SECURITY', 'device', 'wifi', 'list'], timeout=30)
+    networks = []
+    if code == 0:
+        seen = set()
+        for line in out.splitlines():
+            p = line.split(':', 2)
+            if not p or not p[0] or p[0] in seen:
+                continue
+            seen.add(p[0])
+            networks.append({'ssid': p[0], 'signal': p[1] if len(p) > 1 else '',
+                             'security': p[2] if len(p) > 2 else ''})
+    return {'networks': networks, 'out': out if code else ''}
+
+
 # ---------- sistema ----------
 def sysinfo():
     mem = {}
@@ -285,12 +332,58 @@ class H(BaseHTTPRequestHandler):
                 return self._json(disks())
             if r == 'mount':
                 return self._json(mount(body['dev']))
+            if r == 'devices':
+                _, pci = sh(['lspci', '-nn'], timeout=10)
+                _, usb = sh(['lsusb'], timeout=10)
+                _, blocks = sh(['lsblk', '-J', '-o', 'NAME,PATH,SIZE,TYPE,FSTYPE,LABEL,MOUNTPOINT,MODEL,TRAN'], timeout=10)
+                _, interfaces = sh(['ip', '-brief', 'link'])
+                _, netdev = sh(['nmcli', '-t', '-f', 'DEVICE,TYPE,STATE,CONNECTION', 'device', 'status'])
+                return self._json({'pci': pci.splitlines(), 'usb': usb.splitlines(),
+                    'storage': json.loads(blocks) if blocks.strip() else {'blockdevices': []},
+                    'interfaces': interfaces.splitlines(), 'network': netdev.splitlines()})
+            if r == 'processes':
+                _, out = sh(['ps', '-eo', 'pid,ppid,comm,%cpu,%mem,stat,etime', '--sort=-%cpu'], timeout=10)
+                lines = out.splitlines()
+                items = []
+                for line in lines[1:201]:
+                    p = line.split(None, 6)
+                    if len(p) == 7:
+                        try:
+                            items.append({'pid': int(p[0]), 'ppid': int(p[1]), 'name': p[2],
+                                'cpu': p[3], 'mem': p[4], 'state': p[5], 'elapsed': p[6]})
+                        except ValueError:
+                            pass
+                return self._json({'processes': items})
+            if r == 'process/kill':
+                pid = int(body.get('pid', 0))
+                if pid <= 1 or pid == os.getpid():
+                    return self._json({'err': 'PID protegido ou inválido'}, 400)
+                try:
+                    os.kill(pid, 15)
+                    return self._json({'ok': True, 'pid': pid})
+                except ProcessLookupError:
+                    return self._json({'err': 'Processo não encontrado'}, 404)
+                except PermissionError:
+                    return self._json({'err': 'Permissão insuficiente'}, 403)
+            if r == 'net/status':
+                return self._json(network_status())
             if r == 'net/wifi':
-                return self._json({'out': sh(['nmcli', 'radio', 'wifi', 'on' if body.get('on') else 'off'])[1]})
+                if body.get('on'):
+                    sh(['rfkill', 'unblock', 'wifi'])
+                code, out = sh(['nmcli', 'radio', 'wifi', 'on' if body.get('on') else 'off'])
+                return self._json({'out': out, 'error': code != 0, 'status': network_status()})
             if r == 'net/list':
-                return self._json({'out': sh(['nmcli', '-t', '-f', 'ACTIVE,SSID,SIGNAL,SECURITY', 'dev', 'wifi', 'list'])[1]})
+                return self._json(wifi_networks())
             if r == 'net/connect':
-                return self._json({'out': sh(['nmcli', 'dev', 'wifi', 'connect', body['ssid'], 'password', body.get('password', '')], 60)[1]})
+                ssid = str(body.get('ssid', '')).strip()
+                password = str(body.get('password', ''))
+                if not ssid or len(ssid) > 128 or '\\x00' in ssid:
+                    return self._json({'err': 'SSID inválido'}, 400)
+                argv = ['nmcli', '--wait', '45', 'device', 'wifi', 'connect', ssid]
+                if password:
+                    argv += ['password', password]
+                code, out = sh(argv, 60)
+                return self._json({'out': out, 'error': code != 0, 'status': network_status()})
             if r == 'power':
                 a = 'reboot' if body.get('a') == 'reboot' else 'poweroff'
                 subprocess.Popen(['sudo', '-n', 'systemctl', a])

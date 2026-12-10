@@ -844,7 +844,37 @@ const A={
  sob:{t:'Sobre este Savana',n:'Sobre',g:'set',c:'#70757E,#474B53',w:480,h:250,x:340,y:120,init(b){
   b.innerHTML=`<div class="ab"><div class="mk">${mark}</div><div><h1>Savana Lion</h1><div style="color:var(--ink2)">Versão 1.0 (conceito)</div><dl><dt>Chip</dt><dd>Savana Silício S1</dd><dt>Memória</dt><dd>16 GB</dd><dt>Armazenamento</dt><dd>Savana HD</dd></dl></div></div>`}}
 };
-const APPS=['arq','nav','pho','ctt','cal','not','lem','calc','term','set'];
+A.dev={t:'Gerenciador de Dispositivos',n:'Dispositivos',g:'set',c:'#3985C8,#194D83',w:720,h:500,x:90,y:45,init(b){
+ const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const row=(title,items)=>'<h3 style="margin:14px 0 6px">'+title+'</h3><div class="dvlist">'+(items.length?items.map(x=>'<div class="dvrow">'+esc(x)+'</div>').join(''):'<div class="dvrow mt">Nenhum dispositivo listado</div>')+'</div>';
+ const load=async()=>{b.innerHTML='<p class="mt">Verificando dispositivos…</p>';const [d,n]=await Promise.all([br('devices'),br('net/status')]);if(d.err){b.textContent=d.err;return}
+ const st=d.storage?.blockdevices||[];
+ b.innerHTML='<div class="act"><b>Dispositivos conectados</b><button data-a="refresh">Atualizar</button></div>'+row('Adaptadores e controladores PCI',d.pci||[])+row('Dispositivos USB',d.usb||[])+row('Armazenamento',st.map(x=>[x.name,x.size,x.model,x.fstype,x.mountpoint].filter(Boolean).join(' · ')))+row('Interfaces de rede',d.interfaces||[])+row('Estado da rede',[(n.devices||[]).map(x=>[x.device,x.type,x.state,x.connection].join(' · ')).join(' | '),'IPv4: '+(n.ipv4||[]).map(x=>x.interface+' '+x.address).join(', '),'Rota: '+(n.default_route||'não configurada'),'DNS: '+(n.dns||[]).join(', ')])+'<p class="mt">Ações avançadas de drivers e firmware serão habilitadas conforme suporte do hardware. Dispositivos não são alterados automaticamente.</p>';
+ };
+ b.onclick=e=>{if(e.target.closest('[data-a=refresh]'))load()};load();
+}};
+A.ctrl={t:'Painel de Controle',n:'Painel de Controle',g:'set',c:'#6A7D96,#34445C',w:700,h:480,x:130,y:55,init(b){
+ const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ let tab='system';
+ const render=async()=>{let content='';
+ if(tab==='system'){const x=await br('sys');content='<h2>Sistema</h2><p><b>Computador:</b> '+esc(x.host)+'</p><p><b>Usuário:</b> '+esc(x.user)+'</p><p><b>Kernel:</b> '+esc(x.kernel)+'</p><p><b>Processador:</b> '+esc(x.cpu)+'</p><p><b>Memória total:</b> '+(x.mem/1073741824).toFixed(1)+' GB</p><p><b>Memória disponível:</b> '+(x.free/1073741824).toFixed(1)+' GB</p><button data-a="devices">Abrir Gerenciador de Dispositivos</button><button data-a="tasks">Abrir Gerenciador de Tarefas</button>'}
+ if(tab==='network'){const x=await br('net/status');content='<h2>Rede e Internet</h2><p><b>Rádio Wi-Fi:</b> '+(x.wifi_enabled?'Ligado':'Desligado')+'</p><p><b>SSID:</b> '+esc(x.ssid||'Não conectado')+'</p><p><b>Endereços IP:</b> '+esc((x.ipv4||[]).map(a=>a.interface+' '+a.address).join(', ')||'Nenhum')+'</p><p><b>Rota padrão:</b> '+esc(x.default_route||'Ausente')+'</p><p><b>DNS:</b> '+esc((x.dns||[]).join(', ')||'Não configurado')+'</p><button data-a="wifi">Ligar/Desligar Wi-Fi</button><button data-a="scan">Procurar redes Wi-Fi</button><div id="networks"></div>'}
+ if(tab==='storage'){const x=await br('disks');content='<h2>Armazenamento</h2><pre style="white-space:pre-wrap">'+esc(JSON.stringify(x,null,2))+'</pre><p>Gerencie arquivos e pastas no Meu Computador.</p><button data-a="files">Abrir Meu Computador</button>'}
+ if(tab==='display'){content='<h2>Aparência e tela</h2><p>Personalização visual e densidade de interface.</p><button data-a="theme">Alternar tema claro/escuro</button><p class="mt">Ajustes de resolução dependem do servidor gráfico e do driver detectado.</p>'}
+ b.innerHTML='<div class="act">'+[['system','Sistema'],['network','Rede e Internet'],['storage','Dispositivos e armazenamento'],['display','Aparência']].map(([k,v])=>'<button data-tab="'+k+'" class="'+(tab===k?'on':'')+'">'+v+'</button>').join('')+'</div><div style="padding:16px;overflow:auto">'+content+'</div>';
+ };
+ b.onclick=async e=>{const t=e.target.closest('[data-tab]'),a=e.target.closest('[data-a]');if(t){tab=t.dataset.tab;render();return}if(!a)return;
+ if(a.dataset.a==='devices')win('dev');if(a.dataset.a==='tasks')win('task');if(a.dataset.a==='files')win('arq');if(a.dataset.a==='theme'){ST.th=dark()?'light':'dark';save();applyAll()}
+ if(a.dataset.a==='wifi'){const n=await br('net/status');await br('net/wifi',{on:!n.wifi_enabled});render()}
+ if(a.dataset.a==='scan'){const n=await br('net/list');const el=b.querySelector('#networks');if(el)el.textContent=(n.networks||[]).map(x=>x.ssid+' ('+x.signal+'%)').join(' · ')||n.out||'Nenhuma rede encontrada'}
+ };render();
+}};
+A.task={t:'Gerenciador de Tarefas',n:'Gerenciador de Tarefas',g:'set',c:'#478C70,#205A46',w:760,h:500,x:105,y:50,init(b){
+ const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const load=async()=>{const x=await br('processes');if(x.err){b.textContent=x.err;return}const p=x.processes||[];b.innerHTML='<div class="act"><b>Processos em execução ('+p.length+')</b><button data-a="refresh">Atualizar</button></div><div style="overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr><th>Nome</th><th>PID</th><th>CPU %</th><th>Memória %</th><th>Estado</th><th>Tempo</th><th></th></tr></thead><tbody>'+p.map(v=>'<tr><td>'+esc(v.name)+'</td><td>'+v.pid+'</td><td>'+esc(v.cpu)+'</td><td>'+esc(v.mem)+'</td><td>'+esc(v.state)+'</td><td>'+esc(v.elapsed)+'</td><td><button data-kill="'+v.pid+'">Encerrar</button></td></tr>').join('')+'</tbody></table></div><p class="mt">Exibindo até 200 processos. Encerrar um processo pode causar perda de trabalho não salvo; processos protegidos não podem ser encerrados.</p>'};
+ b.onclick=async e=>{if(e.target.closest('[data-a=refresh]'))load();const k=e.target.closest('[data-kill]');if(k&&confirm('Deseja encerrar o processo PID '+k.dataset.kill+'?')){const r=await br('process/kill',{pid:+k.dataset.kill});if(r.err)toast('Gerenciador de Tarefas',r.err);load()}};load();
+}};
+const APPS=['arq','nav','pho','ctt','cal','not','lem','calc','term','set','dev','ctrl','task'];
 // janelas
 let z=10,FW=null;const open={};
 function focus(w){FW=w;w.style.zIndex=++z;$('#app').textContent=w.dataset.t}
@@ -885,6 +915,9 @@ const IC={
  calc:()=>sq('#55555D','#1C1C21','<rect x="9" y="8" width="30" height="9" rx="2.500" fill="#2F2F36"/>'+[0,1,2,3].map(c=>[0,1,2].map(r=>`<rect x="${9+c*7.8}" y="${21+r*7.6}" width="6.200" height="6" rx="1.800" fill="${c===3?'#FF9F0A':'#7A7A84'}"/>`).join('')).join('')),
  term:()=>sq('#3A3A42','#0E0E12','<path d="M13 17l8 7-8 7" fill="none" stroke="#7CF29A" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M25 32h10" stroke="#fff" stroke-width="3" stroke-linecap="round"/>'),
  set:()=>sq('#CBCFD8','#7C818D','<g fill="#fff">'+[0,45,90,135].map(a=>`<rect x="21.200" y="7.500" width="5.600" height="33" rx="2" transform="rotate(${a} 24 24)"/>`).join('')+'<circle cx="24" cy="24" r="12"/></g><circle cx="24" cy="24" r="5" fill="#8D929E"/>'),
+ dev:()=>sq('#D7E7F8','#4E83B8','<rect x="8" y="8" width="32" height="32" rx="5" fill="#EAF4FF"/><path d="M13 17h22M13 24h22M13 31h22" stroke="#3473AD" stroke-width="3" stroke-linecap="round"/><circle cx="17" cy="17" r="2" fill="#EAF4FF"/>'),
+ ctrl:()=>sq('#D9DDE6','#68778D','<circle cx="24" cy="24" r="15" fill="#F7F8FA"/><path d="M24 11v26M11 24h26M15 15l18 18M33 15L15 33" stroke="#64748B" stroke-width="3" stroke-linecap="round"/><circle cx="24" cy="24" r="5" fill="#64748B"/>'),
+ task:()=>sq('#CDE9DD','#43866C','<rect x="9" y="10" width="30" height="28" rx="3" fill="#F5FFFA"/><path d="M15 30v-6m7 6V17m7 13v-9m7 9v-3" stroke="#27845F" stroke-width="3" stroke-linecap="round"/>'),
  ins:()=>sq('#72D893','#2E9E58','<path d="M24 10v17m-7-6.500 7 7 7-7" fill="none" stroke="#fff" stroke-width="3.200" stroke-linecap="round" stroke-linejoin="round"/><rect x="11" y="33" width="26" height="4.500" rx="2.200" fill="#fff"/>'),
  dl:()=>{const i='gq'+(++gi);return`<svg viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="${i}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8ACBFA"/><stop offset="1" stop-color="#3C90E8"/></linearGradient></defs><path d="M4 12a3 3 0 0 1 3-3h10l4 4h20a3 3 0 0 1 3 3v21a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3z" fill="url(#${i})"/><path d="M24 18v13m-6-6 6 6 6-6" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`},
  tr:full=>`<svg viewBox="0 0 48 48" aria-hidden="true"><rect x="11" y="9" width="26" height="4" rx="2" fill="#E6E9F0"/><path d="M13.500 15h21l-1.600 24.500a2.500 2.500 0 0 1-2.500 2.300H17.600a2.500 2.500 0 0 1-2.500-2.300z" fill="#C9CEDA" fill-opacity=".85" stroke="#fff" stroke-opacity=".6"/><path d="M20 20v16M24 20v16M28 20v16" stroke="#fff" stroke-opacity=".7" stroke-width="1.400"/>${full?'<path d="M15 15l4-6 4 6M25 15l5-5 3 5" fill="#fff"/>':''}</svg>`
@@ -904,11 +937,13 @@ const closeAll=()=>{Object.values(open).forEach(w=>w.remove());for(const k in op
 $('#lg').onclick=e=>dd(e.currentTarget,[['Sobre este Savana',()=>win('sob')],['Configurações…',()=>win('set')],...(BR.on?[['Instalar Savana…',()=>win('ins')]]:[]),'-',['Bloquear tela',()=>lock()],['Reiniciar…',()=>pwr('reboot')],['Desligar…',()=>pwr('poweroff')]]);
 // central de controle
 const cc=$('#ccp');
-function ccR(){cc.innerHTML=`<div class="tg"><button data-t="wifi" class="${ST.wifi?'on':''}"><b>Wi‑Fi</b><small>${ST.wifi?'Savana‑Rede':'Desligado'}</small></button><button data-t="dnd" class="${ST.dnd?'on':''}"><b>Não perturbe</b><small>${ST.dnd?'Ligado':'Desligado'}</small></button></div><label>Brilho<input type="range" data-s="br" min="30" max="100" value="${ST.br}"></label><label>Som<input type="range" data-s="vol" min="0" max="100" value="${ST.vol}"></label><button class="wide" data-t="th">Alternar claro e escuro</button>`}
-$('#cc').onclick=()=>{ccR();cc.hidden=!cc.hidden};
-cc.onclick=e=>{const b=e.target.closest('[data-t]');if(!b)return;const t=b.dataset.t;
- if(t==='wifi'){ST.wifi=!ST.wifi;if(BR.on)br('net/wifi',{on:ST.wifi});document.dispatchEvent(new Event('net'));toast('Wi‑Fi',ST.wifi?'Conectado à Savana‑Rede':'Desconectado')}
- if(t==='dnd')ST.dnd=!ST.dnd;if(t==='th')ST.th=dark()?'light':'dark';save();applyAll();ccR()};
+function ccR(){cc.innerHTML=`<div class="tg"><button data-t="wifi" class="${ST.wifi?'on':''}"><b>Wi‑Fi</b><small>${ST.wifi?'Verificando rede…':'Desligado'}</small></button><button data-t="networks"><b>Redes disponíveis</b><small>Procurar e conectar</small></button><button data-t="dnd" class="${ST.dnd?'on':''}"><b>Não perturbe</b><small>${ST.dnd?'Ligado':'Desligado'}</small></button></div><label>Brilho<input type="range" data-s="br" min="30" max="100" value="${ST.br}"></label><label>Som<input type="range" data-s="vol" min="0" max="100" value="${ST.vol}"></label><button class="wide" data-t="th">Alternar claro e escuro</button>`}
+const netRefresh=async()=>{if(!BR.on)return;const n=await br('net/status');if(n.err)return;ST.wifi=!!n.wifi_enabled;const w=cc.querySelector('[data-t=wifi] small');if(w)w.textContent=n.wifi_connected?'Conectado: '+n.ssid:(n.wifi_enabled?'Ligado — sem conexão':'Desligado');const b=cc.querySelector('[data-t=wifi]');if(b)b.classList.toggle('on',ST.wifi)};
+$('#cc').onclick=()=>{ccR();cc.hidden=!cc.hidden;if(!cc.hidden)netRefresh()};
+cc.onclick=async e=>{const b=e.target.closest('[data-t]');if(!b)return;const t=b.dataset.t;
+ if(t==='wifi'){if(BR.on){const n=await br('net/status');const r=await br('net/wifi',{on:!(n.wifi_enabled)});if(r.error)toast('Wi‑Fi',r.out||'Não foi possível alterar o rádio Wi‑Fi');await netRefresh()}else{ST.wifi=!ST.wifi;save();}document.dispatchEvent(new Event('net'))}
+ if(t==='networks'){if(!BR.on){toast('Rede','Disponível na versão inicializada pelo sistema');return}const r=await br('net/list');const names=(r.networks||[]).map(x=>x.ssid+' ('+x.signal+'%)').join('\\n');if(!names){toast('Wi‑Fi',r.out||'Nenhuma rede encontrada');return}const ssid=prompt('Redes encontradas:\\n'+names+'\\n\\nDigite o SSID exato:');if(!ssid)return;const password=prompt('Senha da rede (deixe vazio se for aberta):');if(password===null)return;const c=await br('net/connect',{ssid,password});toast('Wi‑Fi',c.error?(c.out||'Falha ao conectar'):'Solicitação de conexão enviada');await netRefresh()}
+ if(t==='dnd')ST.dnd=!ST.dnd;if(t==='th')ST.th=dark()?'light':'dark';save();applyAll();ccR();if(BR.on)netRefresh()};
 cc.oninput=e=>{const s=e.target.dataset.s;if(s){ST[s]=+e.target.value;applyAll();save()}};
 // energia e bloqueio
 const bt=$('#bt');
