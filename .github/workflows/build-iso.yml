@@ -40,6 +40,21 @@ jobs:
         run: |
           bash -n build/01-base.sh build/02-iso.sh
           python3 -m py_compile overlay/usr/share/savana/savana_bridge.py
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          html = Path("ui/index.html").read_text()
+          scripts = re.findall(r"<script[^>]*>(.*?)</script>", html, re.S)
+          assert scripts, "Nenhum script encontrado na interface"
+          Path("/tmp/savana-ui.js").write_text("\\n".join(scripts))
+          PY
+          node --check /tmp/savana-ui.js
+          grep -q "A.dev=" ui/index.html
+          grep -q "A.ctrl=" ui/index.html
+          grep -q "A.task=" ui/index.html
+          grep -q "if r == 'devices':" overlay/usr/share/savana/savana_bridge.py
+          grep -q "if r == 'processes':" overlay/usr/share/savana/savana_bridge.py
+          grep -q "pciutils usbutils" build/01-base.sh
           test -s overlay/etc/NetworkManager/conf.d/10-savana.conf
           test -s overlay/etc/systemd/system/savana-network-init.service
           grep -q "linux-firmware" build/01-base.sh
