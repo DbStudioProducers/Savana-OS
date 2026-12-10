@@ -43,6 +43,7 @@ jobs:
           test -s overlay/etc/NetworkManager/conf.d/10-savana.conf
           test -s overlay/etc/systemd/system/savana-network-init.service
           grep -q "linux-firmware" build/01-base.sh
+          grep -q "iproute2" build/01-base.sh
           ! grep -q "rm -rf mellanox qed netronome liquidio qcom cxgb4 bnx2x" build/01-base.sh
 
       - name: Preparar espaço e ferramentas
