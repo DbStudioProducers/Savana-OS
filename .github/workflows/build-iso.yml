@@ -54,7 +54,7 @@ jobs:
           from unittest.mock import patch
           sys.path.insert(0, "overlay/usr/share/savana")
           import savana_bridge
-          sample = "IN-USE: *\\nBSSID: AA:BB:CC:DD:EE:FF\\nSSID: Cafe: 5G\\nSIGNAL: 87\\nSECURITY: WPA2\\n\\n"
+          sample = "IN-USE: *\nBSSID: AA:BB:CC:DD:EE:FF\nSSID: Cafe: 5G\nSIGNAL: 87\nSECURITY: WPA2\n\n"
           with patch.object(savana_bridge, "sh", side_effect=[(0, ""), (0, ""), (0, sample)]) as mocked:
               result = savana_bridge.wifi_networks()
           assert len(result["networks"]) == 1, result
