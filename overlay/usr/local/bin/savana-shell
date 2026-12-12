@@ -15,6 +15,9 @@ srv = B.make_server(TOKEN)
 PORT = srv.server_address[1]
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 
+# Restaura a resolução escolhida no Painel de Controle após o compositor iniciar.
+B.apply_saved_display()
+
 BASE = os.path.expanduser('~/.local/share/savana')
 os.makedirs(BASE + '/web', exist_ok=True)
 
