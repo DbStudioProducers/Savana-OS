@@ -42,7 +42,7 @@ st.set_allow_universal_access_from_file_urls(True)
 st.set_enable_developer_extras(False)
 for name in ('set_hardware_acceleration_policy',):
     try:
-        getattr(st, name)(WebKit2.HardwareAccelerationPolicy.NEVER)
+        getattr(st, name)(WebKit2.HardwareAccelerationPolicy.ON_DEMAND)
     except Exception:  # noqa
         pass
 ui.connect('context-menu', lambda *a: True)
@@ -102,7 +102,7 @@ def mkview(vid, url):
     v = WebKit2.WebView.new_with_context(web_ctx)
     s = v.get_settings()
     try:
-        s.set_hardware_acceleration_policy(WebKit2.HardwareAccelerationPolicy.NEVER)
+        s.set_hardware_acceleration_policy(WebKit2.HardwareAccelerationPolicy.ON_DEMAND)
     except Exception:  # noqa
         pass
     s.set_javascript_can_open_windows_automatically(False)
