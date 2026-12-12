@@ -84,8 +84,6 @@ def on_download(context, download):
         return True
 
     download.connect('decide-destination', choose_destination)
-    download.connect('received-data', lambda d, size: send({'k': 'download', 'name': state['name'],
-                    'received_delta': size}))
     download.connect('failed', lambda d, error: send({'k': 'download', 'name': state['name'],
                     'error': str(error), 'failed': True}))
     download.connect('finished', lambda d: send({'k': 'download', 'name': state['name'], 'done': True}))
