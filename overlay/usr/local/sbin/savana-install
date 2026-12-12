@@ -17,9 +17,21 @@ cleanup(){ for m in run sys proc dev/pts dev boot/efi ""; do umount -l "$T/$m" 2
 [ -n "$PASS" ] || fail "senha vazia"
 [[ "$USERN" =~ ^[a-z_][a-z0-9_-]{0,30}$ ]] || fail "nome de usuário inválido"
 # nunca instalar no disco do qual o sistema está rodando
-LIVEDEV=$(findmnt -n -o SOURCE /cdrom 2>/dev/null | sed 's/p\?[0-9]*$//')
-[ -n "$LIVEDEV" ] && [ "$LIVEDEV" = "$DISK" ] && fail "esse é o disco de instalação (live)"
-P=$DISK; case "$DISK" in *nvme*|*mmcblk*|*loop*) P="${DISK}p";; esac
+# Não permitir apagar o disco que contém a raiz, /boot, EFI ou a mídia live.
+for MP in / /boot /boot/efi /cdrom; do
+  SRCDEV=$(findmnt -n -o SOURCE "$MP" 2>/dev/null | sed 's/\[.*$//' || true)
+  case "$SRCDEV" in
+    /dev/*)
+      if lsblk -s -npo PATH "$SRCDEV" 2>/dev/null | grep -Fxq "$DISK"; then
+        fail "o disco $DISK contém um sistema/mídia atualmente em uso ($MP)"
+      fi
+      ;;
+  esac
+done
+case "$DISK" in *loop*) fail "dispositivos loop não são destinos de instalação";; esac
+SIZE=$(lsblk -bno SIZE "$DISK" 2>/dev/null | head -1 | tr -d ' ')
+[ -n "$SIZE" ] && [ "$SIZE" -ge 16000000000 ] || fail "disco menor que o mínimo recomendado de 16 GB"
+P=$DISK; case "$DISK" in *nvme*|*mmcblk*) P="${DISK}p";; esac
 
 step "1/6 Particionando $DISK (modo: $MODE)"
 umount -l ${DISK}* 2>/dev/null; wipefs -af "$DISK" >/dev/null 2>&1; sgdisk -Z "$DISK" >/dev/null 2>&1
@@ -67,7 +79,8 @@ sed -i 's/\[ "$(id -un)" = "savana" \]/[ "$(id -u)" = "1000" ]/' $T/etc/profile.
 echo "$USERN:$PASS" | chroot $T chpasswd || fail "senha"
 rm -f $T/etc/casper.conf
 chroot $T systemd-machine-id-setup >/dev/null 2>&1
-chroot $T update-initramfs -c -k "$KVER" 2>&1 | tail -2 || fail "initramfs"
+# O initrd original já foi copiado pelo rsync; atualizar em vez de criar um arquivo existente.
+chroot "$T" update-initramfs -u -k "$KVER" 2>&1 | tail -5 || fail "initramfs"
 
 step "5/6 Instalando o carregador de boot (GRUB)"
 sed -i 's/^GRUB_CMDLINE_LINUX_DEFAULT=.*/GRUB_CMDLINE_LINUX_DEFAULT="quiet splash loglevel=3"/;s/^GRUB_TIMEOUT_STYLE=.*/GRUB_TIMEOUT_STYLE=hidden/' $T/etc/default/grub 2>/dev/null
