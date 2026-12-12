@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Savana Lion - ponte entre a interface web e o sistema operacional (servidor local, só 127.0.0.1)."""
-import json, mimetypes, os, re, shutil, subprocess, time, urllib.parse
+import base64, json, mimetypes, os, re, shutil, subprocess, time, urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HOME = os.path.expanduser('~')
@@ -256,6 +256,133 @@ def install_start(d):
     return {'ok': True}
 
 
+# ---------- Savana Control Panel ----------
+SETTINGS_FILE = os.path.join(HOME, '.config/savana/settings.json')
+WALLPAPER_DIR = os.path.join(HOME, '.local/share/savana')
+
+def read_settings():
+    try:
+        with open(SETTINGS_FILE, encoding='utf-8') as stream:
+            value = json.load(stream)
+        return value if isinstance(value, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+def update_settings(data):
+    current = read_settings()
+    if 'font' in data:
+        if data['font'] not in ('Inter', 'Noto Sans', 'DejaVu Sans', 'Liberation Sans', 'system-ui'):
+            return {'err': 'fonte não permitida'}
+        current['font'] = data['font']
+    if 'theme' in data:
+        if data['theme'] not in ('auto', 'light', 'dark'):
+            return {'err': 'tema inválido'}
+        current['theme'] = data['theme']
+    if 'accent' in data:
+        if data['accent'] not in ('#B8742A', '#4F7CAC', '#5E9E7A', '#8E6BB0', '#C0504D'):
+            return {'err': 'cor inválida'}
+        current['accent'] = data['accent']
+    if 'username' in data:
+        name = str(data['username']).strip()
+        if not name or len(name) > 24:
+            return {'err': 'nome inválido'}
+        current['username'] = name
+    if 'brightness' in data:
+        current['brightness'] = max(30, min(100, int(data['brightness'])))
+    if 'volume' in data:
+        current['volume'] = max(0, min(100, int(data['volume'])))
+    if 'display' in data:
+        d = data['display']
+        if not isinstance(d, dict) or not re.fullmatch(r'[A-Za-z0-9_.-]{1,40}', d.get('output', '')) or not re.fullmatch(r'\d{3,5}x\d{3,5}@[0-9.]+Hz', d.get('mode', '')):
+            return {'err': 'monitor inválido'}
+        current['display'] = d
+    if 'wallpaper_data' in data:
+        encoded = data.get('wallpaper_data')
+        if not encoded:
+            old = current.pop('wallpaper', '')
+            if old and os.path.isfile(old):
+                os.remove(old)
+            current['wallpaper'] = None
+        else:
+            ext = {'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp'}.get(data.get('mime'))
+            if not ext or len(encoded) > 11200000:
+                return {'err': 'imagem inválida ou maior que 8 MB'}
+            raw = base64.b64decode(encoded, validate=True)
+            if not raw.startswith((b'\x89PNG\r\n\x1a\n', b'\xff\xd8\xff', b'RIFF')):
+                return {'err': 'arquivo não é uma imagem válida'}
+            os.makedirs(WALLPAPER_DIR, exist_ok=True)
+            path = os.path.join(WALLPAPER_DIR, 'wallpaper' + ext)
+            with open(path, 'wb') as stream:
+                stream.write(raw)
+            current['wallpaper'] = path
+    os.makedirs(os.path.dirname(SETTINGS_FILE), exist_ok=True)
+    tmp = SETTINGS_FILE + '.tmp'
+    with open(tmp, 'w', encoding='utf-8') as stream:
+        json.dump(current, stream, ensure_ascii=False)
+    os.replace(tmp, SETTINGS_FILE)
+    return {'ok': True, **current}
+
+def apply_saved_display():
+    d = read_settings().get('display', {})
+    output, mode = d.get('output', ''), d.get('mode', '')
+    if re.fullmatch(r'[A-Za-z0-9_.-]{1,40}', output) and re.fullmatch(r'\d{3,5}x\d{3,5}@[0-9.]+Hz', mode):
+        return sh(['wlr-randr', '--output', output, '--mode', mode], 20)
+    return 0, ''
+
+def display_info():
+    code, out = sh(['wlr-randr'])
+    outputs, current = [], None
+    for line in out.splitlines():
+        if line and not line[0].isspace() and re.match(r'^[A-Za-z0-9_.-]+(?:\s|$)', line):
+            current = {'name': line.split()[0], 'modes': []}
+            outputs.append(current)
+        elif current:
+            match = re.search(r'(\d{3,5}x\d{3,5})\s+px,\s*([0-9.]+)\s*Hz', line)
+            if match:
+                mode, hz = match.groups()
+                rate = hz.rstrip('0').rstrip('.') if '.' in hz else hz
+                current['modes'].append({'mode': '%s@%sHz' % (mode, rate),
+                    'label': '%s × %s Hz%s' % (mode, hz, ' (atual)' if 'current' in line else '')})
+    return {'outputs': outputs, 'message': out[-1200:] if code else ''}
+
+def package_list():
+    dollar = chr(36)
+    fmt = dollar + '{binary:Package}\t' + dollar + '{Version}\t' + dollar + '{db:Status-Status}\t' + dollar + '{binary:Summary}\n'
+    code, out = sh(['dpkg-query', '-W', '-f=' + fmt], 60)
+    packages = []
+    for line in out.splitlines():
+        parts = line.split('\t', 3)
+        if len(parts) == 4 and parts[2] == 'installed':
+            packages.append({'name': parts[0], 'version': parts[1], 'description': parts[3]})
+    packages.sort(key=lambda item: item['name'].lower())
+    return {'packages': packages[:1200], 'count': len(packages), 'error': '' if code == 0 else out[-500:]}
+
+def package_remove(name):
+    if not re.fullmatch(r'[a-z0-9][a-z0-9+.-]{0,120}(?::[a-z0-9]+)?', name):
+        return {'err': 'nome de pacote inválido'}
+    protected = ('base-files', 'bash', 'coreutils', 'dpkg', 'apt', 'systemd', 'linux-image-generic',
+                 'grub-pc-bin', 'grub-efi-amd64-bin', 'savana-shell')
+    if name in protected or name.startswith(('linux-image-', 'linux-modules-', 'grub-', 'systemd-', 'savana-', 'casper')):
+        return {'err': 'pacote essencial protegido'}
+    log = '/tmp/savana-package-remove.log'
+    handle = open(log, 'w')
+    process = subprocess.Popen(['sudo', '-n', 'apt-get', 'remove', '--purge', '-y', name],
+        env=ENV, stdin=subprocess.DEVNULL, stdout=handle, stderr=subprocess.STDOUT, start_new_session=True)
+    return {'ok': True, 'pid': process.pid, 'log': log}
+
+def panel_device_inventory():
+    _, usb = sh(['lsusb'])
+    _, pci = sh(['lspci', '-nn'])
+    _, storage = sh(['lsblk', '-o', 'NAME,MODEL,SIZE,TYPE,FSTYPE,MOUNTPOINTS'])
+    _, network = sh(['nmcli', '-f', 'DEVICE,TYPE,STATE,CONNECTION', 'device', 'status'])
+    _, display = sh(['wlr-randr'])
+    _, audio = sh(['wpctl', 'status'])
+    _, mobile = sh(['gio', 'mount', '-l'])
+    _, ios = sh(['idevice_id', '-l'])
+    return {'usb': usb.strip(), 'pci': pci.strip(), 'storage': storage.strip(),
+        'network': network.strip(), 'display': display.strip(), 'audio': audio.strip(),
+        'mobile': mobile.strip() + '\nDispositivos iOS (USB):\n' + ios.strip()}
+
 # ---------- servidor ----------
 class H(BaseHTTPRequestHandler):
     server_version = 'SavanaBridge'
@@ -293,6 +420,25 @@ class H(BaseHTTPRequestHandler):
                 return self._json({'ok': True})
             if r == 'sys':
                 return self._json(sysinfo())
+            if r == 'settings':
+                return self._json(update_settings(body) if body else read_settings())
+            if r == 'display':
+                return self._json(display_info())
+            if r == 'display/set':
+                output, mode = body.get('output', ''), body.get('mode', '')
+                if not re.fullmatch(r'[A-Za-z0-9_.-]{1,40}', output) or not re.fullmatch(r'\d{3,5}x\d{3,5}@[0-9.]+Hz', mode):
+                    return self._json({'err': 'saída ou resolução inválida'}, 400)
+                code, out = sh(['wlr-randr', '--output', output, '--mode', mode], 20)
+                if code == 0:
+                    update_settings({'display': {'output': output, 'mode': mode}})
+                return self._json({'ok': code == 0, 'message': out.strip() or ('Resolução aplicada e salva.' if code == 0 else 'Falha ao aplicar resolução.')}, 200 if code == 0 else 400)
+            if r == 'packages':
+                return self._json(package_list())
+            if r == 'packages/remove':
+                result = package_remove(body.get('name', ''))
+                return self._json(result, 200 if result.get('ok') else 400)
+            if r == 'panel/devices':
+                return self._json(panel_device_inventory())
             if r == 'fs/list':
                 return self._json(fs_list(q['path'], q.get('hidden') == '1'))
             if r == 'fs/read':
