@@ -79,8 +79,10 @@ sed -i 's/\[ "$(id -un)" = "savana" \]/[ "$(id -u)" = "1000" ]/' $T/etc/profile.
 echo "$USERN:$PASS" | chroot $T chpasswd || fail "senha"
 rm -f $T/etc/casper.conf
 chroot $T systemd-machine-id-setup >/dev/null 2>&1
-# O initrd original já foi copiado pelo rsync; atualizar em vez de criar um arquivo existente.
-chroot "$T" update-initramfs -u -k "$KVER" 2>&1 | tail -5 || fail "initramfs"
+# A ISO exclui o initrd do SquashFS; criar um initrd novo no sistema instalado.
+rm -f "$T/boot/initrd.img-$KVER"
+chroot "$T" update-initramfs -c -k "$KVER" 2>&1 | tail -5 || fail "initramfs"
+[ -s "$T/boot/initrd.img-$KVER" ] || fail "initramfs não foi criado"
 
 step "5/6 Instalando o carregador de boot (GRUB)"
 sed -i 's/^GRUB_CMDLINE_LINUX_DEFAULT=.*/GRUB_CMDLINE_LINUX_DEFAULT="quiet splash loglevel=3"/;s/^GRUB_TIMEOUT_STYLE=.*/GRUB_TIMEOUT_STYLE=hidden/' $T/etc/default/grub 2>/dev/null
