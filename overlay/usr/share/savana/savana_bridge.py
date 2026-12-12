@@ -276,6 +276,24 @@ def update_settings(data):
         if data['font'] not in allowed:
             return {'err': 'fonte não permitida'}
         current['font'] = data['font']
+    if 'theme' in data:
+        if data['theme'] not in ('auto', 'light', 'dark'):
+            return {'err': 'tema inválido'}
+        current['theme'] = data['theme']
+    if 'accent' in data:
+        allowed = ('#B8742A', '#4F7CAC', '#5E9E7A', '#8E6BB0', '#C0504D')
+        if data['accent'] not in allowed:
+            return {'err': 'cor de destaque inválida'}
+        current['accent'] = data['accent']
+    if 'username' in data:
+        username = str(data['username']).strip()
+        if not username or len(username) > 24:
+            return {'err': 'nome de usuário inválido'}
+        current['username'] = username
+    if 'brightness' in data:
+        current['brightness'] = max(30, min(100, int(data['brightness'])))
+    if 'volume' in data:
+        current['volume'] = max(0, min(100, int(data['volume'])))
     if 'display' in data:
         display = data['display']
         if not isinstance(display, dict) or not re.fullmatch(r'[A-Za-z0-9_.-]{1,40}', display.get('output', '')) or not re.fullmatch(r'\d{3,5}x\d{3,5}@[0-9.]+Hz', display.get('mode', '')):
