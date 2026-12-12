@@ -29,6 +29,24 @@ A imagem é híbrida e inicia em computadores BIOS (legado) e UEFI.
 
 Ou pelo terminal: `SAVANA_PASS=senha sudo -E savana-install --disk /dev/sdX --user nome --host maquina`
 
+## Painel de Controle e compatibilidade de dispositivos
+
+O Painel de Controle permite selecionar resolução e frequência de monitores, escolher fonte e papel de parede, consultar pacotes instalados e solicitar a desinstalação, além de inventariar USB, PCI, discos, rede, áudio, saídas de vídeo e dispositivos móveis detectados.
+
+A imagem inclui firmware Linux, PipeWire, ferramentas de áudio, MTP/GVFS para Android e utilitários para dispositivos iOS. A disponibilidade real depende do chipset, firmware, permissões, cabo, modo USB e suporte do fabricante; não existe garantia de compatibilidade universal automática.
+
+## Navegador Savana
+
+O navegador utiliza WebKitGTK nativo e oferece abas, navegação, favoritos, histórico local, cookies persistentes e downloads na pasta Downloads. A renderização usa aceleração gráfica sob demanda e tem fallback por software para hardware incompatível.
+
+Esta versão ainda não oferece sincronização de conta Google, Chrome Web Store/extensões do Chrome ou equivalência integral com todos os recursos proprietários do Google Chrome.
+
+## Instalação em HDD/SSD
+
+O instalador prepara partições GPT, EFI e BIOS Boot, instala GRUB para BIOS/UEFI e gera um initramfs novo no disco instalado. Também impede a seleção do disco que contém a raiz, /boot, EFI ou a mídia live em uso. O destino é apagado e deve ter pelo menos 16 GB.
+
+Antes de declarar a instalação concluída, ainda é necessário validar o primeiro boot em máquinas virtuais BIOS/UEFI e em computadores físicos com HDD/SSD.
+
 ## Requisitos e limites
 - Desative o **Secure Boot** na BIOS/UEFI (o carregador não é assinado).
 - A interface usa renderização por software: funciona em qualquer placa de vídeo, mas sem aceleração 3D.
