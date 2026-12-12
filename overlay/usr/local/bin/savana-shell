@@ -15,6 +15,9 @@ srv = B.make_server(TOKEN)
 PORT = srv.server_address[1]
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 
+# Restore saved display mode once Cage has initialized the Wayland compositor.
+B.apply_saved_display()
+
 BASE = os.path.expanduser('~/.local/share/savana')
 os.makedirs(BASE + '/web', exist_ok=True)
 
@@ -39,7 +42,7 @@ st.set_allow_universal_access_from_file_urls(True)
 st.set_enable_developer_extras(False)
 for name in ('set_hardware_acceleration_policy',):
     try:
-        getattr(st, name)(WebKit2.HardwareAccelerationPolicy.NEVER)
+        getattr(st, name)(WebKit2.HardwareAccelerationPolicy.ON_DEMAND)
     except Exception:  # noqa
         pass
 ui.connect('context-menu', lambda *a: True)
@@ -58,6 +61,31 @@ views = {}
 
 def send(evt):
     ui.run_javascript('window.savanaEvt&&savanaEvt(%s)' % json.dumps(evt), None, None, None)
+
+
+DOWNLOADS = os.path.expanduser('~/Downloads')
+os.makedirs(DOWNLOADS, exist_ok=True)
+
+
+def on_download(context, download):
+    suggested = download.get_suggested_filename() or 'download'
+    name = os.path.basename(suggested).replace('/', '_').replace('\\', '_') or 'download'
+    target = os.path.join(DOWNLOADS, name)
+    stem, ext, index = os.path.splitext(target)[0], os.path.splitext(target)[1], 1
+    while os.path.exists(target):
+        target = '%s (%d)%s' % (stem, index, ext)
+        index += 1
+    download.set_allow_overwrite(False)
+    download.set_destination(GLib.filename_to_uri(target))
+    download.connect('received-data', lambda d, size: send({'k': 'download', 'name': os.path.basename(target),
+                    'received_delta': size}))
+    download.connect('finished', lambda d: send({'k': 'download', 'name': os.path.basename(target),
+                    'done': True, 'error': str(d.get_webkit_error()) if d.get_webkit_error() else ''}))
+    send({'k': 'download', 'name': os.path.basename(target), 'started': True})
+    return True
+
+
+web_ctx.connect('download-started', on_download)
 
 
 def policy(v, dec, typ):
