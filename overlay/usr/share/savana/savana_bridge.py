@@ -248,147 +248,17 @@ def display_info():
     code, out = sh(['wlr-randr'])
     outputs, current = [], None
     for line in out.splitlines():
-        if line and not line[0].isspace() and not line.startswith(('Output', '')) and re.match(r'^[A-Za-z0-9_.-]+(?:\\s|$)', line):
+        if line and not line[0].isspace() and not line.startswith('Output') and re.match(r'^[A-Za-z0-9_.-]+(?:\s|$)', line):
             name = line.split()[0]
             current = {'name': name, 'modes': []}
             outputs.append(current)
         elif current:
-            m = re.match(r'^\\s+(\\d{3,5}x\\d{3,5})\\s+px,\\s*([0-9.]+)\\s*Hz(.*)
-class H(BaseHTTPRequestHandler):
-    server_version = 'SavanaBridge'
-
-    def log_message(self, *a):
-        pass
-
-    def _cors(self):
-        self.send_header('Access-Control-Allow-Origin', '*')
-        self.send_header('Access-Control-Allow-Headers', 'X-Savana-Token, Content-Type')
-        self.send_header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
-
-    def _json(self, obj, code=200):
-        data = json.dumps(obj).encode()
-        self.send_response(code)
-        self.send_header('Content-Type', 'application/json; charset=utf-8')
-        self.send_header('Content-Length', str(len(data)))
-        self._cors()
-        self.end_headers()
-        self.wfile.write(data)
-
-    def do_OPTIONS(self):
-        self.send_response(204)
-        self._cors()
-        self.end_headers()
-
-    def _route(self, body):
-        u = urllib.parse.urlparse(self.path)
-        q = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
-        if self.headers.get('X-Savana-Token') != TOKEN and q.get('t') != TOKEN:
-            return self._json({'err': 'não autorizado'}, 401)
-        r = u.path[5:] if u.path.startswith('/api/') else u.path
-        try:
-            if r == 'ping':
-                return self._json({'ok': True})
-            if r == 'sys':
-                return self._json(sysinfo())
-            if r == 'fs/list':
-                return self._json(fs_list(q['path'], q.get('hidden') == '1'))
-            if r == 'fs/read':
-                with open(q['path'], 'rb') as f:
-                    return self._json({'text': f.read(2_000_000).decode('utf-8', 'replace')})
-            if r == 'fs/raw':
-                ct = mimetypes.guess_type(q['path'])[0] or 'application/octet-stream'
-                with open(q['path'], 'rb') as f:
-                    data = f.read()
-                self.send_response(200)
-                self.send_header('Content-Type', ct)
-                self.send_header('Content-Length', str(len(data)))
-                self._cors()
-                self.end_headers()
-                return self.wfile.write(data)
-            if r == 'fs/write':
-                with open(body['path'], 'w', encoding='utf-8') as f:
-                    f.write(body.get('text', ''))
-                return self._json({'ok': True})
-            if r == 'fs/mkdir':
-                p = os.path.join(body['dir'], unique(body['dir'], body['name']))
-                os.makedirs(p)
-                return self._json({'path': p})
-            if r == 'fs/touch':
-                p = os.path.join(body['dir'], unique(body['dir'], body['name']))
-                open(p, 'a').close()
-                return self._json({'path': p})
-            if r == 'fs/rename':
-                if os.path.exists(body['to']):
-                    return self._json({'err': 'já existe um item com esse nome'})
-                shutil.move(body['from'], body['to'])
-                return self._json({'ok': True})
-            if r == 'fs/trash':
-                trash(body['path'])
-                return self._json({'ok': True})
-            if r == 'fs/restore':
-                restore(body['name'])
-                return self._json({'ok': True})
-            if r == 'fs/empty':
-                empty_trash()
-                return self._json({'ok': True})
-            if r == 'fs/delete':
-                delete(body['path'])
-                return self._json({'ok': True})
-            if r == 'exec':
-                return self._json(run(body['cmd'], body.get('cwd'), body.get('timeout', 120)))
-            if r == 'launch':
-                return self._json(launch(body))
-            if r == 'disks':
-                return self._json(disks())
-            if r == 'mount':
-                return self._json(mount(body['dev']))
-            if r == 'net/wifi':
-                return self._json({'out': sh(['nmcli', 'radio', 'wifi', 'on' if body.get('on') else 'off'])[1]})
-            if r == 'net/list':
-                return self._json({'out': sh(['nmcli', '-t', '-f', 'ACTIVE,SSID,SIGNAL,SECURITY', 'dev', 'wifi', 'list'])[1]})
-            if r == 'net/connect':
-                return self._json({'out': sh(['nmcli', 'dev', 'wifi', 'connect', body['ssid'], 'password', body.get('password', '')], 60)[1]})
-            if r == 'power':
-                a = 'reboot' if body.get('a') == 'reboot' else 'poweroff'
-                subprocess.Popen(['sudo', '-n', 'systemctl', a])
-                return self._json({'ok': True})
-            if r == 'install/start':
-                return self._json(install_start(body))
-            if r == 'install/status':
-                return self._json(install_status())
-            return self._json({'err': 'rota desconhecida: ' + r}, 404)
-        except Exception as e:  # noqa
-            return self._json({'err': '%s: %s' % (type(e).__name__, e)})
-
-    def do_GET(self):
-        self._route({})
-
-    def do_POST(self):
-        n = int(self.headers.get('Content-Length') or 0)
-        try:
-            body = json.loads(self.rfile.read(n) or b'{}')
-        except ValueError:
-            body = {}
-        self._route(body)
-
-
-def make_server(token, port=0):
-    global TOKEN
-    TOKEN = token
-    return ThreadingHTTPServer(('127.0.0.1', port), H)
-
-
-if __name__ == '__main__':
-    import secrets, sys
-    tok = secrets.token_hex(8)
-    srv = make_server(tok, int(sys.argv[1]) if len(sys.argv) > 1 else 0)
-    print('porta', srv.server_address[1], 'token', tok, flush=True)
-    srv.serve_forever()
-, line)
+            m = re.match(r'^\s+(\d{3,5}x\d{3,5})\s+px,\s*([0-9.]+)\s*Hz(.*)$', line)
             if m:
                 mode, hz, tail = m.groups()
-                current['modes'].append({'mode': '%s@%sHz' % (mode, hz.rstrip('0').rstrip('.') if '.' in hz else hz),
-                                         'label': '%s · %s Hz%s' % (mode.replace('x', ' × '), hz, ' (atual)' if 'current' in tail else '')})
+                clean_hz = hz.rstrip('0').rstrip('.') if '.' in hz else hz
+                current['modes'].append({'mode': '%s@%sHz' % (mode, clean_hz),
+                                         'label': '%s × %s Hz%s' % (mode, hz, ' (atual)' if 'current' in tail else '')})
     return {'outputs': outputs, 'message': out[-1200:] if code else ''}
 
 
@@ -465,6 +335,23 @@ class H(BaseHTTPRequestHandler):
                 return self._json({'ok': True})
             if r == 'sys':
                 return self._json(sysinfo())
+            if r == 'settings':
+                return self._json(update_settings(body) if body else read_settings())
+            if r == 'display':
+                return self._json(display_info())
+            if r == 'display/set':
+                output, mode = body.get('output', ''), body.get('mode', '')
+                if not re.fullmatch(r'[A-Za-z0-9_.-]{1,40}', output) or not re.fullmatch(r'\d{3,5}x\d{3,5}@[0-9.]+Hz', mode):
+                    return self._json({'err': 'saída ou resolução inválida'}, 400)
+                code, out = sh(['wlr-randr', '--output', output, '--mode', mode], 20)
+                return self._json({'ok': code == 0, 'message': out.strip() or ('Resolução aplicada.' if code == 0 else 'Falha ao aplicar resolução.')}, 200 if code == 0 else 400)
+            if r == 'packages':
+                return self._json(package_list())
+            if r == 'packages/remove':
+                result = package_remove(body.get('name', ''))
+                return self._json(result, 200 if result.get('ok') else 400)
+            if r == 'devices':
+                return self._json(device_inventory())
             if r == 'fs/list':
                 return self._json(fs_list(q['path'], q.get('hidden') == '1'))
             if r == 'fs/read':
