@@ -76,7 +76,7 @@ def on_download(context, download):
     download.set_allow_overwrite(False)
     download.set_destination(GLib.filename_to_uri(target))
     download.connect('received-data', lambda d, size: send({'k': 'download', 'name': os.path.basename(target),
-                    'received': d.get_received_data_length()}))
+                    'received_delta': size}))
     download.connect('finished', lambda d: send({'k': 'download', 'name': os.path.basename(target),
                     'done': True, 'error': str(d.get_webkit_error()) if d.get_webkit_error() else ''}))
     send({'k': 'download', 'name': os.path.basename(target), 'started': True})
