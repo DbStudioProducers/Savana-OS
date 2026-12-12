@@ -428,10 +428,30 @@ class H(BaseHTTPRequestHandler):
                 output, mode = body.get('output', ''), body.get('mode', '')
                 if not re.fullmatch(r'[A-Za-z0-9_.-]{1,40}', output) or not re.fullmatch(r'\d{3,5}x\d{3,5}@[0-9.]+Hz', mode):
                     return self._json({'err': 'saída ou resolução inválida'}, 400)
+                # Só permite modos que o próprio monitor/compositor anunciou.
+                before = display_info()
+                target = next((item for item in before.get('outputs', []) if item.get('name') == output), None)
+                if not target or mode not in [item.get('mode') for item in target.get('modes', [])]:
+                    return self._json({'err': 'modo não anunciado para esta saída; nenhuma alteração foi feita'}, 400)
+                previous = next((item.get('mode') for item in target.get('modes', []) if ' (atual)' in item.get('label', '')), None)
                 code, out = sh(['wlr-randr', '--output', output, '--mode', mode], 20)
-                if code == 0:
-                    update_settings({'display': {'output': output, 'mode': mode}})
-                return self._json({'ok': code == 0, 'message': out.strip() or ('Resolução aplicada e salva.' if code == 0 else 'Falha ao aplicar resolução.')}, 200 if code == 0 else 400)
+                if code != 0:
+                    return self._json({'ok': False, 'message': out.strip() or 'O compositor recusou a alteração. A preferência anterior foi mantida.'}, 400)
+                # Confirma o estado real antes de persistir; se não corresponder, tenta restaurar o modo anterior.
+                time.sleep(0.8)
+                after = display_info()
+                current = next((item for item in after.get('outputs', []) if item.get('name') == output), None)
+                applied = bool(current and any(item.get('mode') == mode and ' (atual)' in item.get('label', '') for item in current.get('modes', [])))
+                if not applied:
+                    if previous:
+                        sh(['wlr-randr', '--output', output, '--mode', previous], 20)
+                    return self._json({'ok': False, 'message': 'A alteração não foi confirmada pelo compositor. Tente outra resolução; a preferência anterior foi mantida.'}, 409)
+                saved = update_settings({'display': {'output': output, 'mode': mode}})
+                if saved.get('err'):
+                    if previous:
+                        sh(['wlr-randr', '--output', output, '--mode', previous], 20)
+                    return self._json({'ok': False, 'message': saved['err']}, 500)
+                return self._json({'ok': True, 'message': 'Resolução aplicada e confirmada sem reiniciar o sistema.'})
             if r == 'packages':
                 return self._json(package_list())
             if r == 'packages/remove':
