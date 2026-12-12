@@ -574,11 +574,11 @@ def package_list():
 
 
 def package_remove(name):
-    if not re.fullmatch(r'[a-z0-9][a-z0-9+.-]{0,120}', name):
+    if not re.fullmatch(r'[a-z0-9][a-z0-9+.-]{0,120}(?::[a-z0-9]+)?', name):
         return {'err': 'nome de pacote inválido'}
     protected = ('base-files', 'bash', 'coreutils', 'dpkg', 'apt', 'systemd', 'linux-image-generic',
                  'grub-pc-bin', 'grub-efi-amd64-bin', 'savana-shell')
-    if name in protected:
+    if name in protected or name.startswith(('linux-image-', 'linux-modules-', 'grub-', 'systemd-', 'savana-', 'casper')):
         return {'err': 'este pacote é protegido pelo sistema'}
     log = '/tmp/savana-package-remove.log'
     handle = open(log, 'w')
