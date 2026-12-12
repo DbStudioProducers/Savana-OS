@@ -40,7 +40,7 @@ apt-get install -y -qq --no-install-recommends linux-image-generic initramfs-too
     libpam-systemd dbus-user-session polkitd udisks2 network-manager wpasupplicant linux-firmware iw rfkill wireless-regdb \
     cage xwayland wlr-randr python3-gi gir1.2-gtk-3.0 gir1.2-webkit2-4.1 libgl1-mesa-dri libegl1 libgbm1 \
     firmware-sof-signed alsa-utils pipewire-bin pipewire-audio pipewire-pulse wireplumber pavucontrol \
-    fonts-dejavu-core fonts-liberation fonts-inter fontconfig \
+    fonts-dejavu-core fonts-liberation fonts-inter fonts-noto-core fontconfig \
     gvfs-backends gvfs-fuse mtp-tools libimobiledevice-utils ifuse usbmuxd \
     ntfs-3g exfatprogs dosfstools e2fsprogs rsync parted gdisk grub-pc-bin grub-efi-amd64-bin grub-common grub2-common \
     wine wine64 libwine
