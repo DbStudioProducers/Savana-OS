@@ -422,8 +422,8 @@ function navReal(b,arg,wn){
    else if(k==='rl'){if(t.nat)npost({a:'nav.reload',id:t.id});else D()}
    else if(k==='nt'){T.push(mk('savana://inicio'));c=T.length-1;D()}
    else if(k==='st'){const j=ST.bm.findIndex(y=>y.u===t.u);j<0?ST.bm.push({u:t.u,t:t.t||t.u}):ST.bm.splice(j,1);save();D()}
-   else if(k==='history'){const h=ST.hist.slice(0,10).map(x=>(x.title||x.u)+' — '+x.u).join('\\n');toast('Histórico recente',h||'Nenhuma página visitada ainda')}
-   else if(k==='downloads'){const d=ST.downloads.slice(0,10).map(x=>x.name+(x.done?' — concluído':x.error?' — falhou':' — em andamento')).join('\\n');toast('Downloads',d||'Nenhum download registrado')}}};
+   else if(k==='history'){const h=ST.hist.slice(0,10).map(x=>(x.title||x.u)+' — '+x.u).join('\n');toast('Histórico recente',h||'Nenhuma página visitada ainda')}
+   else if(k==='downloads'){const d=ST.downloads.slice(0,10).map(x=>x.name+(x.done?' — concluído':x.error?' — falhou':' — em andamento')).join('\n');toast('Downloads',d||'Nenhum download registrado')}}};
  b.onsubmit=e=>{e.preventDefault();const f=e.target;f.classList.contains('af')?go(norm(q('.ad').value)):go('https://duckduckgo.com/?q='+encodeURIComponent(f.elements.q.value))};
  wn._o=u=>{T.push(mk(u));c=T.length-1;go(u)};D();if(arg)wn._o(arg)}
 
