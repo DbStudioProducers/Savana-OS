@@ -217,6 +217,11 @@ def update_settings(d):
         if d['font'] not in allowed:
             return {'err': 'fonte não permitida'}
         current['font'] = d['font']
+    if 'display' in d:
+        display = d['display']
+        if not isinstance(display, dict) or not re.fullmatch(r'[A-Za-z0-9_.-]{1,40}', display.get('output', '')) or not re.fullmatch(r'\d{3,5}x\d{3,5}@[0-9.]+Hz', display.get('mode', '')):
+            return {'err': 'configuração de monitor inválida'}
+        current['display'] = display
     if 'wallpaper_data' in d:
         data = d.get('wallpaper_data')
         if not data:
@@ -242,6 +247,14 @@ def update_settings(d):
         json.dump(current, out, ensure_ascii=False)
     os.replace(tmp, SETTINGS_FILE)
     return {'ok': True, **current}
+
+
+def apply_saved_display():
+    saved = read_settings().get('display', {})
+    output, mode = saved.get('output', ''), saved.get('mode', '')
+    if re.fullmatch(r'[A-Za-z0-9_.-]{1,40}', output) and re.fullmatch(r'\d{3,5}x\d{3,5}@[0-9.]+Hz', mode):
+        return sh(['wlr-randr', '--output', output, '--mode', mode], 20)
+    return 0, ''
 
 
 def display_info():
@@ -294,8 +307,9 @@ def device_inventory():
     _, storage = sh(['lsblk', '-o', 'NAME,MODEL,SIZE,TYPE,FSTYPE,MOUNTPOINTS'])
     _, network = sh(['nmcli', '-f', 'DEVICE,TYPE,STATE,CONNECTION', 'device', 'status'])
     _, display = sh(['wlr-randr'])
+    _, audio = sh(['wpctl', 'status'])
     return {'usb': usb.strip(), 'pci': pci.strip(), 'storage': storage.strip(),
-            'network': network.strip(), 'display': display.strip()}
+            'network': network.strip(), 'display': display.strip(), 'audio': audio.strip()}
 
 
 # ---------- servidor ----------
@@ -344,7 +358,9 @@ class H(BaseHTTPRequestHandler):
                 if not re.fullmatch(r'[A-Za-z0-9_.-]{1,40}', output) or not re.fullmatch(r'\d{3,5}x\d{3,5}@[0-9.]+Hz', mode):
                     return self._json({'err': 'saída ou resolução inválida'}, 400)
                 code, out = sh(['wlr-randr', '--output', output, '--mode', mode], 20)
-                return self._json({'ok': code == 0, 'message': out.strip() or ('Resolução aplicada.' if code == 0 else 'Falha ao aplicar resolução.')}, 200 if code == 0 else 400)
+                if code == 0:
+                    update_settings({'display': {'output': output, 'mode': mode}})
+                return self._json({'ok': code == 0, 'message': out.strip() or ('Resolução aplicada e salva.' if code == 0 else 'Falha ao aplicar resolução.')}, 200 if code == 0 else 400)
             if r == 'packages':
                 return self._json(package_list())
             if r == 'packages/remove':
