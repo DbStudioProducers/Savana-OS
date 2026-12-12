@@ -51,7 +51,7 @@ jobs:
           node --check /tmp/savana-control-panel.js
           test -s ui/index.html
           test -s ui/control-panel.html
-          grep -q 'update-initramfs -u' overlay/usr/local/sbin/savana-install
+          grep -q 'update-initramfs -c' overlay/usr/local/sbin/savana-install
           grep -q 'grub-install --target=x86_64-efi' overlay/usr/local/sbin/savana-install
           grep -q 'grub-install --target=i386-pc' overlay/usr/local/sbin/savana-install
 
