@@ -387,7 +387,7 @@ function termReal(b,arg,wn){
  brSys().then(s=>{SY=s;cwd=s.home;w('Savana Lion — Terminal (bash)');w('Programas do Windows: wine programa.exe');w('');pr();inp.focus()})}
 
 const NAVS=new Set();let NID=0;
-window.savanaEvt=e=>{if(e.k==='nav')NAVS.forEach(f=>f(e));else if(e.k==='new-tab')NAVS.forEach(f=>f(e));else if(e.k==='download'){ST.downloads=ST.downloads||[];let d=ST.downloads.find(x=>x.name===e.name);if(!d){d={name:e.name};ST.downloads.unshift(d)}Object.assign(d,e);ST.downloads=ST.downloads.slice(0,30);save();toast(e.done?'Download concluído':'Download',e.error||e.name+(e.started?' iniciado':' em andamento'))}};
+window.savanaEvt=e=>{if(e.k==='nav')NAVS.forEach(f=>f(e));else if(e.k==='new-tab')NAVS.forEach(f=>f(e));else if(e.k==='download'){ST.downloads=ST.downloads||[];let d=ST.downloads.find(x=>x.name===e.name);if(!d){d={name:e.name};ST.downloads.unshift(d)}Object.assign(d,e);ST.downloads=ST.downloads.slice(0,30);save();if(e.started||e.done||e.error)toast(e.error?'Download com erro':e.done?'Download concluído':'Download iniciado',e.error||e.name)}};
 const npost=m=>{try{window.webkit.messageHandlers.savana.postMessage(JSON.stringify(m))}catch(_){}};
 function navReal(b,arg,wn){
  ST.hist=ST.hist||[];ST.downloads=ST.downloads||[];
