@@ -38,8 +38,17 @@ jobs:
 
       - name: Verificações estáticas antes da compilação
         run: |
-          bash -n build/01-base.sh build/02-iso.sh overlay/usr/local/sbin/savana-install overlay/usr/local/bin/savana-shell
-          python3 -m py_compile overlay/usr/share/savana/savana_bridge.py
+          bash -n build/01-base.sh build/02-iso.sh overlay/usr/local/sbin/savana-install
+          python3 -m py_compile overlay/usr/share/savana/savana_bridge.py overlay/usr/local/bin/savana-shell
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          html = Path('ui/control-panel.html').read_text()
+          scripts = re.findall(r'<script[^>]*>(.*?)</script>', html, re.S)
+          assert scripts, 'control panel script not found'
+          Path('/tmp/savana-control-panel.js').write_text(scripts[-1])
+          PY
+          node --check /tmp/savana-control-panel.js
           test -s ui/index.html
           test -s ui/control-panel.html
           grep -q 'update-initramfs -u' overlay/usr/local/sbin/savana-install
