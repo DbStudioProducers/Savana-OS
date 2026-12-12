@@ -29,6 +29,28 @@ A imagem é híbrida e inicia em computadores BIOS (legado) e UEFI.
 
 Ou pelo terminal: `SAVANA_PASS=senha sudo -E savana-install --disk /dev/sdX --user nome --host maquina`
 
+## Painel de Controle e dispositivos
+
+O aplicativo **Configurações** abre o Painel de Controle do Savana, com:
+- detecção de monitores e seleção de resolução/frequência via Wayland;
+- escolha de fonte e papel de parede por usuário;
+- lista de pacotes instalados e remoção confirmada pelo APT;
+- inventário de USB, PCI, armazenamento, rede, áudio e saídas de vídeo.
+
+A imagem inclui firmware Linux, PipeWire, ferramentas de áudio, MTP/GVFS para Android e utilitários de comunicação com dispositivos iOS. O reconhecimento efetivo depende do chipset, firmware, permissões, cabo, modo USB e suporte do fabricante. A instalação desses componentes não significa compatibilidade universal automática.
+
+## Navegador Savana
+
+O navegador usa WebKitGTK nativo, com abas, navegação, favoritos, histórico local, cookies persistentes e downloads para a pasta Downloads. O motor foi configurado para aceleração gráfica sob demanda, com fallback por software em hardware incompatível.
+
+**Diferenças em relação ao Google Chrome:** nesta versão não há sincronização da conta Google, Chrome Web Store/extensões do Chrome, nem garantia de compatibilidade integral com todos os recursos proprietários do Chrome. Essas funções exigem uma etapa própria de desenvolvimento e validação.
+
+## Instalação em HDD/SSD
+
+O instalador cria tabela GPT, partição EFI e partição BIOS Boot quando selecionado o modo duplo, instala GRUB para BIOS e UEFI e gera um initramfs novo no disco de destino. Também bloqueia a seleção de discos que contenham a raiz, /boot, EFI ou a mídia live em uso. O disco de destino é apagado e precisa ter pelo menos 16 GB.
+
+Ainda é obrigatório validar a instalação e o primeiro boot em máquinas virtuais BIOS e UEFI e em hardware físico antes de declarar o suporte concluído.
+
 ## Requisitos e limites
 - Desative o **Secure Boot** na BIOS/UEFI (o carregador não é assinado).
 - A interface usa renderização por software: funciona em qualquer placa de vídeo, mas sem aceleração 3D.
