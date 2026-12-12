@@ -343,7 +343,7 @@ def display_info():
             current = {'name': line.split()[0], 'modes': []}
             outputs.append(current)
         elif current:
-            match = re.match(r'^\s+(\d{3,5}x\d{3,5})\s+px,\s*([0-9.]+)\s*Hz(.*)
+            match = re.search(r'(\d{3,5}x\d{3,5})\s+px,\s*([0-9.]+)\s*Hz(.*)', line)
 class H(BaseHTTPRequestHandler):
     server_version = 'SavanaBridge'
 
