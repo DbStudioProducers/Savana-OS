@@ -36,6 +36,16 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Verificações estáticas antes da compilação
+        run: |
+          bash -n build/01-base.sh build/02-iso.sh overlay/usr/local/sbin/savana-install overlay/usr/local/bin/savana-shell
+          python3 -m py_compile overlay/usr/share/savana/savana_bridge.py
+          test -s ui/index.html
+          test -s ui/control-panel.html
+          grep -q 'update-initramfs -u' overlay/usr/local/sbin/savana-install
+          grep -q 'grub-install --target=x86_64-efi' overlay/usr/local/sbin/savana-install
+          grep -q 'grub-install --target=i386-pc' overlay/usr/local/sbin/savana-install
+
       - name: Preparar espaço e ferramentas
         run: |
           sudo apt-get update
