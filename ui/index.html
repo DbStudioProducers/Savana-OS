@@ -1006,6 +1006,8 @@ const syncSystemSettings=x=>{
  if(x.username){ST.nm=x.username;ST.nmCustom=1}
  if(Number.isFinite(+x.brightness))ST.br=+x.brightness;
  if(Number.isFinite(+x.volume))ST.vol=+x.volume;
+ if(x.font)document.body.style.fontFamily='"'+x.font+'",system-ui,sans-serif';
+ if(Object.prototype.hasOwnProperty.call(x,'wallpaper')){const w=document.querySelector('.wall');if(x.wallpaper){const u=brU('fs/raw',{path:x.wallpaper});if(w)w.style.display='none';document.body.style.backgroundImage='url("'+u+'")';document.body.style.backgroundSize='cover';document.body.style.backgroundPosition='center'}else{document.body.style.backgroundImage='';if(w)w.style.display=''}}
  save();applyAll();
 };
 window.addEventListener('message',e=>{
