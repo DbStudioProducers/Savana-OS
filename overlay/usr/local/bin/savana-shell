@@ -68,24 +68,31 @@ os.makedirs(DOWNLOADS, exist_ok=True)
 
 
 def on_download(context, download):
-    suggested = download.get_suggested_filename() or 'download'
-    name = os.path.basename(suggested).replace('/', '_').replace('\\', '_') or 'download'
-    target = os.path.join(DOWNLOADS, name)
-    stem, ext, index = os.path.splitext(target)[0], os.path.splitext(target)[1], 1
-    while os.path.exists(target):
-        target = '%s (%d)%s' % (stem, index, ext)
-        index += 1
-    download.set_allow_overwrite(False)
-    download.set_destination(GLib.filename_to_uri(target))
-    download.connect('received-data', lambda d, size: send({'k': 'download', 'name': os.path.basename(target),
+    state = {'name': 'download'}
+
+    def choose_destination(d, suggested):
+        name = os.path.basename(suggested or 'download').replace('/', '_').replace('\\', '_') or 'download'
+        target = os.path.join(DOWNLOADS, name)
+        stem, ext, index = os.path.splitext(target)[0], os.path.splitext(target)[1], 1
+        while os.path.exists(target):
+            target = '%s (%d)%s' % (stem, index, ext)
+            index += 1
+        state['name'] = os.path.basename(target)
+        d.set_allow_overwrite(False)
+        d.set_destination(GLib.filename_to_uri(target))
+        send({'k': 'download', 'name': state['name'], 'started': True})
+        return True
+
+    download.connect('decide-destination', choose_destination)
+    download.connect('received-data', lambda d, size: send({'k': 'download', 'name': state['name'],
                     'received_delta': size}))
-    download.connect('finished', lambda d: send({'k': 'download', 'name': os.path.basename(target),
-                    'done': True, 'error': str(d.get_webkit_error()) if d.get_webkit_error() else ''}))
-    send({'k': 'download', 'name': os.path.basename(target), 'started': True})
+    download.connect('failed', lambda d, error: send({'k': 'download', 'name': state['name'],
+                    'error': str(error), 'failed': True}))
+    download.connect('finished', lambda d: send({'k': 'download', 'name': state['name'], 'done': True}))
     return True
 
 
-web_ctx.connect('download-started', on_download)
+
 
 
 def policy(v, dec, typ):
