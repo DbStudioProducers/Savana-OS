@@ -9,6 +9,7 @@ rsync -a "$HERE/overlay/" "$R/"
 chmod +x "$R/usr/local/bin/savana-shell" "$R/usr/local/sbin/savana-install"
 mkdir -p "$R/usr/share/savana/shell" "$R/usr/share/savana/ui"
 if [ -f "$HERE/ui/index.html" ]; then cp "$HERE/ui/index.html" "$R/usr/share/savana/shell/index.html"; else cp "$(dirname "$HERE")/savana-lion-cmd.html" "$R/usr/share/savana/shell/index.html"; fi
+if [ -f "$HERE/ui/control-panel.html" ]; then cp "$HERE/ui/control-panel.html" "$R/usr/share/savana/shell/control-panel.html"; fi
 KVER=$(ls "$R/lib/modules" | sort -V | tail -1)
 mkdir -p "$W/iso/boot/grub" "$W/iso/casper"
 cp "$R/boot/vmlinuz-$KVER" "$W/iso/casper/vmlinuz"; cp "$R/boot/initrd.img-$KVER" "$W/iso/casper/initrd"
