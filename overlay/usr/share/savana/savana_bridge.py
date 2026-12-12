@@ -305,6 +305,7 @@ def update_settings(data):
             old = current.pop('wallpaper', '')
             if old and os.path.isfile(old):
                 os.remove(old)
+            current['wallpaper'] = None
         else:
             mime = data.get('mime', '')
             ext = {'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp'}.get(mime)
