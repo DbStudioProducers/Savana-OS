@@ -89,10 +89,10 @@ web_ctx.connect('download-started', on_download)
 
 
 def policy(v, dec, typ):
-    if typ == WebKit2.PolicyDecisionType.NEW_WINDOW_ACTION:   # links com target=_blank abrem na mesma aba
+    if typ == WebKit2.PolicyDecisionType.NEW_WINDOW_ACTION:
         uri = dec.get_navigation_action().get_request().get_uri()
         dec.ignore()
-        v.load_uri(uri)
+        send({'k': 'new-tab', 'url': uri})
         return True
     return False
 
