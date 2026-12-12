@@ -996,10 +996,24 @@ document.querySelectorAll('.bar .m').forEach(sp=>{sp.onpointerdown=e=>e.preventD
 $('#vo').onclick=()=>$('#cc').click();
 if(navigator.getBattery)navigator.getBattery().then(g=>{const u=()=>{$('#bl').setAttribute('width',Math.max(1,18*g.level));$('#bat').setAttribute('title',Math.round(g.level*100)+'%'+(g.charging?' (carregando)':''))};u();g.onlevelchange=g.onchargingchange=u}).catch(()=>{});
 if(BR.on){const ub=()=>br('sys').then(x=>{if(x.battery){$('#bl').setAttribute('width',Math.max(1,18*x.battery.pct/100));$('#bat').setAttribute('title',x.battery.pct+'%')}});ub();setInterval(ub,30000)}
-if(BR.on)brSys().then(s=>{if(s&&s.user){const n=s.user.charAt(0).toUpperCase()+s.user.slice(1);if(ST.nm!==n){ST.nm=n;save()}}});
-if(BR.on)brSys().then(s=>{if(s&&s.user&&!ST.nmSet){ST.nm=s.user.charAt(0).toUpperCase()+s.user.slice(1);ST.nmSet=1;save();tick()}});
-if(BR.on)brSys().then(s=>{if(s&&s.user&&ST.nmReal!==s.user){ST.nm=s.user.charAt(0).toUpperCase()+s.user.slice(1);ST.nmReal=s.user;save();tick()}}).catch(()=>{});
+if(BR.on)brSys().then(s=>{if(s&&s.user){const n=s.user.charAt(0).toUpperCase()+s.user.slice(1);if(!ST.nmCustom&&ST.nm!==n){ST.nm=n;save()}}});
+if(BR.on)brSys().then(s=>{if(s&&s.user&&!ST.nmSet){if(!ST.nmCustom)ST.nm=s.user.charAt(0).toUpperCase()+s.user.slice(1);ST.nmSet=1;save();tick()}});
+if(BR.on)brSys().then(s=>{if(s&&s.user&&ST.nmReal!==s.user){if(!ST.nmCustom)ST.nm=s.user.charAt(0).toUpperCase()+s.user.slice(1);ST.nmReal=s.user;save();tick()}}).catch(()=>{});
+const syncSystemSettings=x=>{
+ if(!x)return;
+ if(x.theme)ST.th=x.theme;
+ if(x.accent)ST.ac=x.accent;
+ if(x.username){ST.nm=x.username;ST.nmCustom=1}
+ if(Number.isFinite(+x.brightness))ST.br=+x.brightness;
+ if(Number.isFinite(+x.volume))ST.vol=+x.volume;
+ save();applyAll();
+};
+window.addEventListener('message',e=>{
+ const fr=document.querySelector('iframe[title="Painel de Controle do Savana"]');
+ if(fr&&e.source===fr.contentWindow&&e.data&&e.data.type==='savana-settings')syncSystemSettings(e.data.settings);
+});
 if(BR.on)br('settings').then(x=>{
+ syncSystemSettings(x);
  if(x&&x.font)document.body.style.fontFamily='"'+x.font+'",system-ui,sans-serif';
  if(x&&x.wallpaper){const u=brU('fs/raw',{path:x.wallpaper});const w=document.querySelector('.wall');if(w)w.style.display='none';document.body.style.backgroundImage='url("'+u+'")';document.body.style.backgroundSize='cover';document.body.style.backgroundPosition='center'}
 }).catch(()=>{});
