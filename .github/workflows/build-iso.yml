@@ -38,8 +38,8 @@ jobs:
 
       - name: Verificações estáticas de rede e scripts
         run: |
-          bash -n build/01-base.sh build/02-iso.sh
-          python3 -m py_compile overlay/usr/share/savana/savana_bridge.py
+          for f in build/01-base.sh build/02-iso.sh overlay/usr/local/sbin/savana-install; do bash -n "$f"; done
+          python3 -m py_compile overlay/usr/share/savana/savana_bridge.py overlay/usr/local/bin/savana-shell
           python3 - <<'PY'
           from pathlib import Path
           import re
@@ -50,6 +50,21 @@ jobs:
           Path("/tmp/savana-ui.js").write_text("\\n".join(scripts))
           PY
           node --check /tmp/savana-ui.js
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          html = Path("ui/control-panel.html").read_text()
+          scripts = re.findall(r"<script[^>]*>(.*?)</script>", html, re.S)
+          assert scripts, "Painel de Controle sem JavaScript"
+          Path("/tmp/savana-control-panel.js").write_text(scripts[-1])
+          PY
+          node --check /tmp/savana-control-panel.js
+          grep -q "update-initramfs -c" overlay/usr/local/sbin/savana-install
+          grep -q "grub-install --target=x86_64-efi" overlay/usr/local/sbin/savana-install
+          grep -q "grub-install --target=i386-pc" overlay/usr/local/sbin/savana-install
+          grep -q "panel/devices" overlay/usr/share/savana/savana_bridge.py
+          grep -q "Painel de Controle" ui/index.html
+          test -s ui/control-panel.html
           python3 - <<'PY'
           import sys
           from unittest.mock import patch
