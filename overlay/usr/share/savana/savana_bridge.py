@@ -543,7 +543,7 @@ if __name__ == '__main__':
 
 
 def package_list():
-    fmt = '\${binary:Package}\t\${Version}\t\${db:Status-Status}\t\${binary:Summary}\n'
+    fmt = '${binary:Package}\t${Version}\t${db:Status-Status}\t${binary:Summary}\n'
     code, out = sh(['dpkg-query', '-W', '-f=' + fmt], 60)
     packages = []
     for line in out.splitlines():
