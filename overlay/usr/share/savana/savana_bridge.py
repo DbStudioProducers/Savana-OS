@@ -229,7 +229,7 @@ def update_settings(d):
             if not ext or len(data) > 11_200_000:
                 return {'err': 'imagem inválida ou maior que 8 MB'}
             raw = base64.b64decode(data, validate=True)
-            if not raw.startswith((b'\\x89PNG\\r\\n\\x1a\\n', b'\\xff\\xd8\\xff', b'RIFF')) :
+            if not raw.startswith((b'\x89PNG\r\n\x1a\n', b'\xff\xd8\xff', b'RIFF')) :
                 return {'err': 'conteúdo de imagem inválido'}
             os.makedirs(WALLPAPER_DIR, exist_ok=True)
             path = os.path.join(WALLPAPER_DIR, 'wallpaper' + ext)
@@ -263,11 +263,11 @@ def display_info():
 
 
 def package_list():
-    fmt = '${binary:Package}\\t${Version}\\t${db:Status-Status}\\t${binary:Summary}\\n'
+    fmt = '${binary:Package}\t${Version}\t${db:Status-Status}\t${binary:Summary}\n'
     code, out = sh(['dpkg-query', '-W', '-f=' + fmt], 60)
     packages = []
     for line in out.splitlines():
-        parts = line.split('\\t', 3)
+        parts = line.split('\t', 3)
         if len(parts) == 4 and parts[2] == 'installed':
             packages.append({'name': parts[0], 'version': parts[1], 'description': parts[3]})
     packages.sort(key=lambda x: x['name'].lower())
