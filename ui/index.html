@@ -387,7 +387,7 @@ function termReal(b,arg,wn){
  brSys().then(s=>{SY=s;cwd=s.home;w('Savana Lion — Terminal (bash)');w('Programas do Windows: wine programa.exe');w('');pr();inp.focus()})}
 
 const NAVS=new Set();let NID=0;
-window.savanaEvt=e=>{if(e.k==='nav')NAVS.forEach(f=>f(e))};
+window.savanaEvt=e=>{if(e.k==='nav')NAVS.forEach(f=>f(e));else if(e.k==='download')toast(e.done?'Download concluído':'Download',e.error||e.name+(e.started?' iniciado':' em andamento'))};
 const npost=m=>{try{window.webkit.messageHandlers.savana.postMessage(JSON.stringify(m))}catch(_){}};
 function navReal(b,arg,wn){
  const T=[],mk=u=>({id:++NID,u,t:'',nat:false,bk:false,fw:false,h:[u],i:0});let c=0,last='';
