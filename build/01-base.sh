@@ -38,8 +38,10 @@ apt-get update -qq
 apt-get install -y -qq --no-install-recommends linux-image-generic initramfs-tools casper plymouth locales sudo kmod udev \
     less nano iproute2 iputils-ping curl ca-certificates tzdata kbd \
     libpam-systemd dbus-user-session polkitd udisks2 network-manager wpasupplicant \
-    cage xwayland python3-gi gir1.2-gtk-3.0 gir1.2-webkit2-4.1 libgl1-mesa-dri libegl1 libgbm1 \
-    fonts-dejavu-core fonts-liberation fonts-inter \
+    cage xwayland wlr-randr python3-gi gir1.2-gtk-3.0 gir1.2-webkit2-4.1 libgl1-mesa-dri libegl1 libgbm1 \
+    linux-firmware firmware-sof-signed alsa-utils pipewire-audio pipewire-pulse wireplumber pavucontrol \
+    fonts-dejavu-core fonts-liberation fonts-inter fontconfig \
+    usbutils pciutils gvfs-backends gvfs-fuse mtp-tools libimobiledevice-utils ifuse usbmuxd \
     ntfs-3g exfatprogs dosfstools e2fsprogs rsync parted gdisk grub-pc-bin grub-efi-amd64-bin grub-common grub2-common \
     wine wine64 libwine
 apt-get update -qq; apt-get install -y -qq --no-install-recommends wine32:i386 libwine:i386 || echo "AVISO: sem suporte a programas Windows de 32 bits"
@@ -68,8 +70,8 @@ systemctl mask apt-daily.timer apt-daily-upgrade.timer motd-news.timer >/dev/nul
 mkdir -p /etc/plymouth; printf '[Daemon]\nTheme=savana\nShowDelay=0\n' > /etc/plymouth/plymouthd.conf
 ln -sf /usr/share/plymouth/themes/savana/savana.plymouth /usr/share/plymouth/themes/default.plymouth
 update-initramfs -u -k all
-# enxugar: firmwares de servidores/celulares e documentação
-cd /usr/lib/firmware && rm -rf mellanox qed netronome liquidio qcom cxgb4 bnx2x 2>/dev/null; cd /
+# Preservar firmwares para ampliar compatibilidade com Wi-Fi, GPU, áudio e dispositivos móveis.
+# A limpeza limita-se à documentação; os blobs de firmware permanecem no sistema.
 rm -rf /usr/share/doc/* /usr/share/man/* /usr/share/info/* 2>/dev/null || true
 apt-get clean; rm -rf /var/lib/apt/lists/*
 echo CFG_OK
