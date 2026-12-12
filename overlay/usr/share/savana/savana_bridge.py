@@ -256,10 +256,9 @@ def install_start(d):
     return {'ok': True}
 
 
-# ---------- painel de controle: aparência, monitor, pacotes e hardware ----------
+# ---------- Savana Control Panel ----------
 SETTINGS_FILE = os.path.join(HOME, '.config/savana/settings.json')
 WALLPAPER_DIR = os.path.join(HOME, '.local/share/savana')
-
 
 def read_settings():
     try:
@@ -269,12 +268,10 @@ def read_settings():
     except (OSError, ValueError):
         return {}
 
-
 def update_settings(data):
     current = read_settings()
     if 'font' in data:
-        allowed = ('Inter', 'Noto Sans', 'DejaVu Sans', 'Liberation Sans', 'system-ui')
-        if data['font'] not in allowed:
+        if data['font'] not in ('Inter', 'Noto Sans', 'DejaVu Sans', 'Liberation Sans', 'system-ui'):
             return {'err': 'fonte não permitida'}
         current['font'] = data['font']
     if 'theme' in data:
@@ -282,28 +279,23 @@ def update_settings(data):
             return {'err': 'tema inválido'}
         current['theme'] = data['theme']
     if 'accent' in data:
-        allowed = ('#B8742A', '#4F7CAC', '#5E9E7A', '#8E6BB0', '#C0504D')
-        if data['accent'] not in allowed:
-            return {'err': 'cor de destaque inválida'}
+        if data['accent'] not in ('#B8742A', '#4F7CAC', '#5E9E7A', '#8E6BB0', '#C0504D'):
+            return {'err': 'cor inválida'}
         current['accent'] = data['accent']
     if 'username' in data:
-        username = str(data['username']).strip()
-        if not username or len(username) > 24:
-            return {'err': 'nome de usuário inválido'}
-        current['username'] = username
+        name = str(data['username']).strip()
+        if not name or len(name) > 24:
+            return {'err': 'nome inválido'}
+        current['username'] = name
     if 'brightness' in data:
         current['brightness'] = max(30, min(100, int(data['brightness'])))
     if 'volume' in data:
         current['volume'] = max(0, min(100, int(data['volume'])))
     if 'display' in data:
-        display = data['display']
-        if not isinstance(display, dict):
-            return {'err': 'configuração de monitor inválida'}
-        if not re.fullmatch(r'[A-Za-z0-9_.-]{1,40}', display.get('output', '')):
-            return {'err': 'saída de vídeo inválida'}
-        if not re.fullmatch(r'\d{3,5}x\d{3,5}@[0-9.]+Hz', display.get('mode', '')):
-            return {'err': 'resolução inválida'}
-        current['display'] = display
+        d = data['display']
+        if not isinstance(d, dict) or not re.fullmatch(r'[A-Za-z0-9_.-]{1,40}', d.get('output', '')) or not re.fullmatch(r'\d{3,5}x\d{3,5}@[0-9.]+Hz', d.get('mode', '')):
+            return {'err': 'monitor inválido'}
+        current['display'] = d
     if 'wallpaper_data' in data:
         encoded = data.get('wallpaper_data')
         if not encoded:
@@ -312,55 +304,86 @@ def update_settings(data):
                 os.remove(old)
             current['wallpaper'] = None
         else:
-            mime = data.get('mime', '')
-            ext = {'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp'}.get(mime)
-            if not ext or len(encoded) > 11_200_000:
+            ext = {'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp'}.get(data.get('mime'))
+            if not ext or len(encoded) > 11200000:
                 return {'err': 'imagem inválida ou maior que 8 MB'}
             raw = base64.b64decode(encoded, validate=True)
             if not raw.startswith((b'\x89PNG\r\n\x1a\n', b'\xff\xd8\xff', b'RIFF')):
-                return {'err': 'conteúdo de imagem inválido'}
+                return {'err': 'arquivo não é uma imagem válida'}
             os.makedirs(WALLPAPER_DIR, exist_ok=True)
             path = os.path.join(WALLPAPER_DIR, 'wallpaper' + ext)
-            with open(path, 'wb') as out:
-                out.write(raw)
+            with open(path, 'wb') as stream:
+                stream.write(raw)
             current['wallpaper'] = path
     os.makedirs(os.path.dirname(SETTINGS_FILE), exist_ok=True)
     tmp = SETTINGS_FILE + '.tmp'
-    with open(tmp, 'w', encoding='utf-8') as out:
-        json.dump(current, out, ensure_ascii=False)
+    with open(tmp, 'w', encoding='utf-8') as stream:
+        json.dump(current, stream, ensure_ascii=False)
     os.replace(tmp, SETTINGS_FILE)
     return {'ok': True, **current}
 
-
 def apply_saved_display():
-    saved = read_settings().get('display', {})
-    output, mode = saved.get('output', ''), saved.get('mode', '')
+    d = read_settings().get('display', {})
+    output, mode = d.get('output', ''), d.get('mode', '')
     if re.fullmatch(r'[A-Za-z0-9_.-]{1,40}', output) and re.fullmatch(r'\d{3,5}x\d{3,5}@[0-9.]+Hz', mode):
         return sh(['wlr-randr', '--output', output, '--mode', mode], 20)
     return 0, ''
-
 
 def display_info():
     code, out = sh(['wlr-randr'])
     outputs, current = [], None
     for line in out.splitlines():
-        if line and not line[0].isspace() and not line.startswith('Output') and re.match(r'^[A-Za-z0-9_.-]+(?:\s|$)', line):
+        if line and not line[0].isspace() and re.match(r'^[A-Za-z0-9_.-]+(?:\s|$)', line):
             current = {'name': line.split()[0], 'modes': []}
             outputs.append(current)
         elif current:
             match = re.search(r'(\d{3,5}x\d{3,5})\s+px,\s*([0-9.]+)\s*Hz', line)
             if match:
                 mode, hz = match.groups()
-                clean_hz = hz.rstrip('0').rstrip('.') if '.' in hz else hz
-                current['modes'].append({
-                    'mode': '%s@%sHz' % (mode, clean_hz),
-                    'label': '%s × %s Hz%s' % (mode, hz, ' (atual)' if 'current' in line else '')
-                })
+                rate = hz.rstrip('0').rstrip('.') if '.' in hz else hz
+                current['modes'].append({'mode': '%s@%sHz' % (mode, rate),
+                    'label': '%s × %s Hz%s' % (mode, hz, ' (atual)' if 'current' in line else '')})
     return {'outputs': outputs, 'message': out[-1200:] if code else ''}
 
-
 def package_list():
-    fmt = '
+    dollar = chr(36)
+    fmt = dollar + '{binary:Package}\t' + dollar + '{Version}\t' + dollar + '{db:Status-Status}\t' + dollar + '{binary:Summary}\n'
+    code, out = sh(['dpkg-query', '-W', '-f=' + fmt], 60)
+    packages = []
+    for line in out.splitlines():
+        parts = line.split('\t', 3)
+        if len(parts) == 4 and parts[2] == 'installed':
+            packages.append({'name': parts[0], 'version': parts[1], 'description': parts[3]})
+    packages.sort(key=lambda item: item['name'].lower())
+    return {'packages': packages[:1200], 'count': len(packages), 'error': '' if code == 0 else out[-500:]}
+
+def package_remove(name):
+    if not re.fullmatch(r'[a-z0-9][a-z0-9+.-]{0,120}(?::[a-z0-9]+)?', name):
+        return {'err': 'nome de pacote inválido'}
+    protected = ('base-files', 'bash', 'coreutils', 'dpkg', 'apt', 'systemd', 'linux-image-generic',
+                 'grub-pc-bin', 'grub-efi-amd64-bin', 'savana-shell')
+    if name in protected or name.startswith(('linux-image-', 'linux-modules-', 'grub-', 'systemd-', 'savana-', 'casper')):
+        return {'err': 'pacote essencial protegido'}
+    log = '/tmp/savana-package-remove.log'
+    handle = open(log, 'w')
+    process = subprocess.Popen(['sudo', '-n', 'apt-get', 'remove', '--purge', '-y', name],
+        env=ENV, stdin=subprocess.DEVNULL, stdout=handle, stderr=subprocess.STDOUT, start_new_session=True)
+    return {'ok': True, 'pid': process.pid, 'log': log}
+
+def panel_device_inventory():
+    _, usb = sh(['lsusb'])
+    _, pci = sh(['lspci', '-nn'])
+    _, storage = sh(['lsblk', '-o', 'NAME,MODEL,SIZE,TYPE,FSTYPE,MOUNTPOINTS'])
+    _, network = sh(['nmcli', '-f', 'DEVICE,TYPE,STATE,CONNECTION', 'device', 'status'])
+    _, display = sh(['wlr-randr'])
+    _, audio = sh(['wpctl', 'status'])
+    _, mobile = sh(['gio', 'mount', '-l'])
+    _, ios = sh(['idevice_id', '-l'])
+    return {'usb': usb.strip(), 'pci': pci.strip(), 'storage': storage.strip(),
+        'network': network.strip(), 'display': display.strip(), 'audio': audio.strip(),
+        'mobile': mobile.strip() + '\nDispositivos iOS (USB):\n' + ios.strip()}
+
+# ---------- servidor ----------
 class H(BaseHTTPRequestHandler):
     server_version = 'SavanaBridge'
 
@@ -416,805 +439,6 @@ class H(BaseHTTPRequestHandler):
                 return self._json(result, 200 if result.get('ok') else 400)
             if r == 'panel/devices':
                 return self._json(panel_device_inventory())
-            if r == 'fs/list':
-                return self._json(fs_list(q['path'], q.get('hidden') == '1'))
-            if r == 'fs/read':
-                with open(q['path'], 'rb') as f:
-                    return self._json({'text': f.read(2_000_000).decode('utf-8', 'replace')})
-            if r == 'fs/raw':
-                ct = mimetypes.guess_type(q['path'])[0] or 'application/octet-stream'
-                with open(q['path'], 'rb') as f:
-                    data = f.read()
-                self.send_response(200)
-                self.send_header('Content-Type', ct)
-                self.send_header('Content-Length', str(len(data)))
-                self._cors()
-                self.end_headers()
-                return self.wfile.write(data)
-            if r == 'fs/write':
-                with open(body['path'], 'w', encoding='utf-8') as f:
-                    f.write(body.get('text', ''))
-                return self._json({'ok': True})
-            if r == 'fs/mkdir':
-                p = os.path.join(body['dir'], unique(body['dir'], body['name']))
-                os.makedirs(p)
-                return self._json({'path': p})
-            if r == 'fs/touch':
-                p = os.path.join(body['dir'], unique(body['dir'], body['name']))
-                open(p, 'a').close()
-                return self._json({'path': p})
-            if r == 'fs/rename':
-                if os.path.exists(body['to']):
-                    return self._json({'err': 'já existe um item com esse nome'})
-                shutil.move(body['from'], body['to'])
-                return self._json({'ok': True})
-            if r == 'fs/trash':
-                trash(body['path'])
-                return self._json({'ok': True})
-            if r == 'fs/restore':
-                restore(body['name'])
-                return self._json({'ok': True})
-            if r == 'fs/empty':
-                empty_trash()
-                return self._json({'ok': True})
-            if r == 'fs/delete':
-                delete(body['path'])
-                return self._json({'ok': True})
-            if r == 'exec':
-                return self._json(run(body['cmd'], body.get('cwd'), body.get('timeout', 120)))
-            if r == 'launch':
-                return self._json(launch(body))
-            if r == 'disks':
-                return self._json(disks())
-            if r == 'mount':
-                return self._json(mount(body['dev']))
-            if r == 'devices':
-                _, pci = sh(['lspci', '-nn'], timeout=10)
-                _, usb = sh(['lsusb'], timeout=10)
-                _, blocks = sh(['lsblk', '-J', '-o', 'NAME,PATH,SIZE,TYPE,FSTYPE,LABEL,MOUNTPOINT,MODEL,TRAN'], timeout=10)
-                _, interfaces = sh(['ip', '-brief', 'link'])
-                _, netdev = sh(['nmcli', '-t', '-f', 'DEVICE,TYPE,STATE,CONNECTION', 'device', 'status'])
-                return self._json({'pci': pci.splitlines(), 'usb': usb.splitlines(),
-                    'storage': json.loads(blocks) if blocks.strip() else {'blockdevices': []},
-                    'interfaces': interfaces.splitlines(), 'network': netdev.splitlines()})
-            if r == 'processes':
-                _, out = sh(['ps', '-eo', 'pid,ppid,comm,%cpu,%mem,stat,etime', '--sort=-%cpu'], timeout=10)
-                lines = out.splitlines()
-                items = []
-                for line in lines[1:201]:
-                    p = line.split(None, 6)
-                    if len(p) == 7:
-                        try:
-                            items.append({'pid': int(p[0]), 'ppid': int(p[1]), 'name': p[2],
-                                'cpu': p[3], 'mem': p[4], 'state': p[5], 'elapsed': p[6]})
-                        except ValueError:
-                            pass
-                return self._json({'processes': items})
-            if r == 'process/kill':
-                pid = int(body.get('pid', 0))
-                if pid <= 1 or pid == os.getpid():
-                    return self._json({'err': 'PID protegido ou inválido'}, 400)
-                try:
-                    os.kill(pid, 15)
-                    return self._json({'ok': True, 'pid': pid})
-                except ProcessLookupError:
-                    return self._json({'err': 'Processo não encontrado'}, 404)
-                except PermissionError:
-                    return self._json({'err': 'Permissão insuficiente'}, 403)
-            if r == 'net/status':
-                return self._json(network_status())
-            if r == 'net/wifi':
-                if body.get('on'):
-                    sh(['rfkill', 'unblock', 'wifi'])
-                code, out = sh(['nmcli', 'radio', 'wifi', 'on' if body.get('on') else 'off'])
-                return self._json({'out': out, 'error': code != 0, 'status': network_status()})
-            if r == 'net/list':
-                return self._json(wifi_networks())
-            if r == 'net/connect':
-                ssid = str(body.get('ssid', '')).strip()
-                password = str(body.get('password', ''))
-                bssid = str(body.get('bssid', '')).strip()
-                interface = str(body.get('interface', '')).strip()
-                if not ssid or len(ssid) > 128 or '\\x00' in ssid:
-                    return self._json({'err': 'SSID inválido'}, 400)
-                if bssid and not re.fullmatch(r'(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}', bssid):
-                    return self._json({'err': 'BSSID inválido'}, 400)
-                if interface and not re.fullmatch(r'[A-Za-z0-9_.:-]{1,32}', interface):
-                    return self._json({'err': 'Interface de rede inválida'}, 400)
-                argv = ['nmcli', '--wait', '60', 'device', 'wifi', 'connect', ssid]
-                if password:
-                    argv += ['password', password]
-                if interface:
-                    argv += ['ifname', interface]
-                if bssid:
-                    argv += ['bssid', bssid]
-                code, out = sh(argv, 70)
-                status = network_status()
-                return self._json({'out': out.strip(), 'error': code != 0,
-                                   'connected': bool(status.get('wifi_connected') and status.get('ssid') == ssid),
-                                   'status': status})
-            if r == 'power':
-                a = 'reboot' if body.get('a') == 'reboot' else 'poweroff'
-                subprocess.Popen(['sudo', '-n', 'systemctl', a])
-                return self._json({'ok': True})
-            if r == 'install/start':
-                return self._json(install_start(body))
-            if r == 'install/status':
-                return self._json(install_status())
-            return self._json({'err': 'rota desconhecida: ' + r}, 404)
-        except Exception as e:  # noqa
-            return self._json({'err': '%s: %s' % (type(e).__name__, e)})
-
-    def do_GET(self):
-        self._route({})
-
-    def do_POST(self):
-        n = int(self.headers.get('Content-Length') or 0)
-        try:
-            body = json.loads(self.rfile.read(n) or b'{}')
-        except ValueError:
-            body = {}
-        self._route(body)
-
-
-def make_server(token, port=0):
-    global TOKEN
-    TOKEN = token
-    return ThreadingHTTPServer(('127.0.0.1', port), H)
-
-
-if __name__ == '__main__':
-    import secrets, sys
-    tok = secrets.token_hex(8)
-    srv = make_server(tok, int(sys.argv[1]) if len(sys.argv) > 1 else 0)
-    print('porta', srv.server_address[1], 'token', tok, flush=True)
-    srv.serve_forever()
- + '{binary:Package}\t' + '
-class H(BaseHTTPRequestHandler):
-    server_version = 'SavanaBridge'
-
-    def log_message(self, *a):
-        pass
-
-    def _cors(self):
-        self.send_header('Access-Control-Allow-Origin', '*')
-        self.send_header('Access-Control-Allow-Headers', 'X-Savana-Token, Content-Type')
-        self.send_header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
-
-    def _json(self, obj, code=200):
-        data = json.dumps(obj).encode()
-        self.send_response(code)
-        self.send_header('Content-Type', 'application/json; charset=utf-8')
-        self.send_header('Content-Length', str(len(data)))
-        self._cors()
-        self.end_headers()
-        self.wfile.write(data)
-
-    def do_OPTIONS(self):
-        self.send_response(204)
-        self._cors()
-        self.end_headers()
-
-    def _route(self, body):
-        u = urllib.parse.urlparse(self.path)
-        q = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
-        if self.headers.get('X-Savana-Token') != TOKEN and q.get('t') != TOKEN:
-            return self._json({'err': 'não autorizado'}, 401)
-        r = u.path[5:] if u.path.startswith('/api/') else u.path
-        try:
-            if r == 'ping':
-                return self._json({'ok': True})
-            if r == 'sys':
-                return self._json(sysinfo())
-            if r == 'fs/list':
-                return self._json(fs_list(q['path'], q.get('hidden') == '1'))
-            if r == 'fs/read':
-                with open(q['path'], 'rb') as f:
-                    return self._json({'text': f.read(2_000_000).decode('utf-8', 'replace')})
-            if r == 'fs/raw':
-                ct = mimetypes.guess_type(q['path'])[0] or 'application/octet-stream'
-                with open(q['path'], 'rb') as f:
-                    data = f.read()
-                self.send_response(200)
-                self.send_header('Content-Type', ct)
-                self.send_header('Content-Length', str(len(data)))
-                self._cors()
-                self.end_headers()
-                return self.wfile.write(data)
-            if r == 'fs/write':
-                with open(body['path'], 'w', encoding='utf-8') as f:
-                    f.write(body.get('text', ''))
-                return self._json({'ok': True})
-            if r == 'fs/mkdir':
-                p = os.path.join(body['dir'], unique(body['dir'], body['name']))
-                os.makedirs(p)
-                return self._json({'path': p})
-            if r == 'fs/touch':
-                p = os.path.join(body['dir'], unique(body['dir'], body['name']))
-                open(p, 'a').close()
-                return self._json({'path': p})
-            if r == 'fs/rename':
-                if os.path.exists(body['to']):
-                    return self._json({'err': 'já existe um item com esse nome'})
-                shutil.move(body['from'], body['to'])
-                return self._json({'ok': True})
-            if r == 'fs/trash':
-                trash(body['path'])
-                return self._json({'ok': True})
-            if r == 'fs/restore':
-                restore(body['name'])
-                return self._json({'ok': True})
-            if r == 'fs/empty':
-                empty_trash()
-                return self._json({'ok': True})
-            if r == 'fs/delete':
-                delete(body['path'])
-                return self._json({'ok': True})
-            if r == 'exec':
-                return self._json(run(body['cmd'], body.get('cwd'), body.get('timeout', 120)))
-            if r == 'launch':
-                return self._json(launch(body))
-            if r == 'disks':
-                return self._json(disks())
-            if r == 'mount':
-                return self._json(mount(body['dev']))
-            if r == 'devices':
-                _, pci = sh(['lspci', '-nn'], timeout=10)
-                _, usb = sh(['lsusb'], timeout=10)
-                _, blocks = sh(['lsblk', '-J', '-o', 'NAME,PATH,SIZE,TYPE,FSTYPE,LABEL,MOUNTPOINT,MODEL,TRAN'], timeout=10)
-                _, interfaces = sh(['ip', '-brief', 'link'])
-                _, netdev = sh(['nmcli', '-t', '-f', 'DEVICE,TYPE,STATE,CONNECTION', 'device', 'status'])
-                return self._json({'pci': pci.splitlines(), 'usb': usb.splitlines(),
-                    'storage': json.loads(blocks) if blocks.strip() else {'blockdevices': []},
-                    'interfaces': interfaces.splitlines(), 'network': netdev.splitlines()})
-            if r == 'processes':
-                _, out = sh(['ps', '-eo', 'pid,ppid,comm,%cpu,%mem,stat,etime', '--sort=-%cpu'], timeout=10)
-                lines = out.splitlines()
-                items = []
-                for line in lines[1:201]:
-                    p = line.split(None, 6)
-                    if len(p) == 7:
-                        try:
-                            items.append({'pid': int(p[0]), 'ppid': int(p[1]), 'name': p[2],
-                                'cpu': p[3], 'mem': p[4], 'state': p[5], 'elapsed': p[6]})
-                        except ValueError:
-                            pass
-                return self._json({'processes': items})
-            if r == 'process/kill':
-                pid = int(body.get('pid', 0))
-                if pid <= 1 or pid == os.getpid():
-                    return self._json({'err': 'PID protegido ou inválido'}, 400)
-                try:
-                    os.kill(pid, 15)
-                    return self._json({'ok': True, 'pid': pid})
-                except ProcessLookupError:
-                    return self._json({'err': 'Processo não encontrado'}, 404)
-                except PermissionError:
-                    return self._json({'err': 'Permissão insuficiente'}, 403)
-            if r == 'net/status':
-                return self._json(network_status())
-            if r == 'net/wifi':
-                if body.get('on'):
-                    sh(['rfkill', 'unblock', 'wifi'])
-                code, out = sh(['nmcli', 'radio', 'wifi', 'on' if body.get('on') else 'off'])
-                return self._json({'out': out, 'error': code != 0, 'status': network_status()})
-            if r == 'net/list':
-                return self._json(wifi_networks())
-            if r == 'net/connect':
-                ssid = str(body.get('ssid', '')).strip()
-                password = str(body.get('password', ''))
-                bssid = str(body.get('bssid', '')).strip()
-                interface = str(body.get('interface', '')).strip()
-                if not ssid or len(ssid) > 128 or '\\x00' in ssid:
-                    return self._json({'err': 'SSID inválido'}, 400)
-                if bssid and not re.fullmatch(r'(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}', bssid):
-                    return self._json({'err': 'BSSID inválido'}, 400)
-                if interface and not re.fullmatch(r'[A-Za-z0-9_.:-]{1,32}', interface):
-                    return self._json({'err': 'Interface de rede inválida'}, 400)
-                argv = ['nmcli', '--wait', '60', 'device', 'wifi', 'connect', ssid]
-                if password:
-                    argv += ['password', password]
-                if interface:
-                    argv += ['ifname', interface]
-                if bssid:
-                    argv += ['bssid', bssid]
-                code, out = sh(argv, 70)
-                status = network_status()
-                return self._json({'out': out.strip(), 'error': code != 0,
-                                   'connected': bool(status.get('wifi_connected') and status.get('ssid') == ssid),
-                                   'status': status})
-            if r == 'power':
-                a = 'reboot' if body.get('a') == 'reboot' else 'poweroff'
-                subprocess.Popen(['sudo', '-n', 'systemctl', a])
-                return self._json({'ok': True})
-            if r == 'install/start':
-                return self._json(install_start(body))
-            if r == 'install/status':
-                return self._json(install_status())
-            return self._json({'err': 'rota desconhecida: ' + r}, 404)
-        except Exception as e:  # noqa
-            return self._json({'err': '%s: %s' % (type(e).__name__, e)})
-
-    def do_GET(self):
-        self._route({})
-
-    def do_POST(self):
-        n = int(self.headers.get('Content-Length') or 0)
-        try:
-            body = json.loads(self.rfile.read(n) or b'{}')
-        except ValueError:
-            body = {}
-        self._route(body)
-
-
-def make_server(token, port=0):
-    global TOKEN
-    TOKEN = token
-    return ThreadingHTTPServer(('127.0.0.1', port), H)
-
-
-if __name__ == '__main__':
-    import secrets, sys
-    tok = secrets.token_hex(8)
-    srv = make_server(tok, int(sys.argv[1]) if len(sys.argv) > 1 else 0)
-    print('porta', srv.server_address[1], 'token', tok, flush=True)
-    srv.serve_forever()
- + '{Version}\t' + '
-class H(BaseHTTPRequestHandler):
-    server_version = 'SavanaBridge'
-
-    def log_message(self, *a):
-        pass
-
-    def _cors(self):
-        self.send_header('Access-Control-Allow-Origin', '*')
-        self.send_header('Access-Control-Allow-Headers', 'X-Savana-Token, Content-Type')
-        self.send_header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
-
-    def _json(self, obj, code=200):
-        data = json.dumps(obj).encode()
-        self.send_response(code)
-        self.send_header('Content-Type', 'application/json; charset=utf-8')
-        self.send_header('Content-Length', str(len(data)))
-        self._cors()
-        self.end_headers()
-        self.wfile.write(data)
-
-    def do_OPTIONS(self):
-        self.send_response(204)
-        self._cors()
-        self.end_headers()
-
-    def _route(self, body):
-        u = urllib.parse.urlparse(self.path)
-        q = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
-        if self.headers.get('X-Savana-Token') != TOKEN and q.get('t') != TOKEN:
-            return self._json({'err': 'não autorizado'}, 401)
-        r = u.path[5:] if u.path.startswith('/api/') else u.path
-        try:
-            if r == 'ping':
-                return self._json({'ok': True})
-            if r == 'sys':
-                return self._json(sysinfo())
-            if r == 'fs/list':
-                return self._json(fs_list(q['path'], q.get('hidden') == '1'))
-            if r == 'fs/read':
-                with open(q['path'], 'rb') as f:
-                    return self._json({'text': f.read(2_000_000).decode('utf-8', 'replace')})
-            if r == 'fs/raw':
-                ct = mimetypes.guess_type(q['path'])[0] or 'application/octet-stream'
-                with open(q['path'], 'rb') as f:
-                    data = f.read()
-                self.send_response(200)
-                self.send_header('Content-Type', ct)
-                self.send_header('Content-Length', str(len(data)))
-                self._cors()
-                self.end_headers()
-                return self.wfile.write(data)
-            if r == 'fs/write':
-                with open(body['path'], 'w', encoding='utf-8') as f:
-                    f.write(body.get('text', ''))
-                return self._json({'ok': True})
-            if r == 'fs/mkdir':
-                p = os.path.join(body['dir'], unique(body['dir'], body['name']))
-                os.makedirs(p)
-                return self._json({'path': p})
-            if r == 'fs/touch':
-                p = os.path.join(body['dir'], unique(body['dir'], body['name']))
-                open(p, 'a').close()
-                return self._json({'path': p})
-            if r == 'fs/rename':
-                if os.path.exists(body['to']):
-                    return self._json({'err': 'já existe um item com esse nome'})
-                shutil.move(body['from'], body['to'])
-                return self._json({'ok': True})
-            if r == 'fs/trash':
-                trash(body['path'])
-                return self._json({'ok': True})
-            if r == 'fs/restore':
-                restore(body['name'])
-                return self._json({'ok': True})
-            if r == 'fs/empty':
-                empty_trash()
-                return self._json({'ok': True})
-            if r == 'fs/delete':
-                delete(body['path'])
-                return self._json({'ok': True})
-            if r == 'exec':
-                return self._json(run(body['cmd'], body.get('cwd'), body.get('timeout', 120)))
-            if r == 'launch':
-                return self._json(launch(body))
-            if r == 'disks':
-                return self._json(disks())
-            if r == 'mount':
-                return self._json(mount(body['dev']))
-            if r == 'devices':
-                _, pci = sh(['lspci', '-nn'], timeout=10)
-                _, usb = sh(['lsusb'], timeout=10)
-                _, blocks = sh(['lsblk', '-J', '-o', 'NAME,PATH,SIZE,TYPE,FSTYPE,LABEL,MOUNTPOINT,MODEL,TRAN'], timeout=10)
-                _, interfaces = sh(['ip', '-brief', 'link'])
-                _, netdev = sh(['nmcli', '-t', '-f', 'DEVICE,TYPE,STATE,CONNECTION', 'device', 'status'])
-                return self._json({'pci': pci.splitlines(), 'usb': usb.splitlines(),
-                    'storage': json.loads(blocks) if blocks.strip() else {'blockdevices': []},
-                    'interfaces': interfaces.splitlines(), 'network': netdev.splitlines()})
-            if r == 'processes':
-                _, out = sh(['ps', '-eo', 'pid,ppid,comm,%cpu,%mem,stat,etime', '--sort=-%cpu'], timeout=10)
-                lines = out.splitlines()
-                items = []
-                for line in lines[1:201]:
-                    p = line.split(None, 6)
-                    if len(p) == 7:
-                        try:
-                            items.append({'pid': int(p[0]), 'ppid': int(p[1]), 'name': p[2],
-                                'cpu': p[3], 'mem': p[4], 'state': p[5], 'elapsed': p[6]})
-                        except ValueError:
-                            pass
-                return self._json({'processes': items})
-            if r == 'process/kill':
-                pid = int(body.get('pid', 0))
-                if pid <= 1 or pid == os.getpid():
-                    return self._json({'err': 'PID protegido ou inválido'}, 400)
-                try:
-                    os.kill(pid, 15)
-                    return self._json({'ok': True, 'pid': pid})
-                except ProcessLookupError:
-                    return self._json({'err': 'Processo não encontrado'}, 404)
-                except PermissionError:
-                    return self._json({'err': 'Permissão insuficiente'}, 403)
-            if r == 'net/status':
-                return self._json(network_status())
-            if r == 'net/wifi':
-                if body.get('on'):
-                    sh(['rfkill', 'unblock', 'wifi'])
-                code, out = sh(['nmcli', 'radio', 'wifi', 'on' if body.get('on') else 'off'])
-                return self._json({'out': out, 'error': code != 0, 'status': network_status()})
-            if r == 'net/list':
-                return self._json(wifi_networks())
-            if r == 'net/connect':
-                ssid = str(body.get('ssid', '')).strip()
-                password = str(body.get('password', ''))
-                bssid = str(body.get('bssid', '')).strip()
-                interface = str(body.get('interface', '')).strip()
-                if not ssid or len(ssid) > 128 or '\\x00' in ssid:
-                    return self._json({'err': 'SSID inválido'}, 400)
-                if bssid and not re.fullmatch(r'(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}', bssid):
-                    return self._json({'err': 'BSSID inválido'}, 400)
-                if interface and not re.fullmatch(r'[A-Za-z0-9_.:-]{1,32}', interface):
-                    return self._json({'err': 'Interface de rede inválida'}, 400)
-                argv = ['nmcli', '--wait', '60', 'device', 'wifi', 'connect', ssid]
-                if password:
-                    argv += ['password', password]
-                if interface:
-                    argv += ['ifname', interface]
-                if bssid:
-                    argv += ['bssid', bssid]
-                code, out = sh(argv, 70)
-                status = network_status()
-                return self._json({'out': out.strip(), 'error': code != 0,
-                                   'connected': bool(status.get('wifi_connected') and status.get('ssid') == ssid),
-                                   'status': status})
-            if r == 'power':
-                a = 'reboot' if body.get('a') == 'reboot' else 'poweroff'
-                subprocess.Popen(['sudo', '-n', 'systemctl', a])
-                return self._json({'ok': True})
-            if r == 'install/start':
-                return self._json(install_start(body))
-            if r == 'install/status':
-                return self._json(install_status())
-            return self._json({'err': 'rota desconhecida: ' + r}, 404)
-        except Exception as e:  # noqa
-            return self._json({'err': '%s: %s' % (type(e).__name__, e)})
-
-    def do_GET(self):
-        self._route({})
-
-    def do_POST(self):
-        n = int(self.headers.get('Content-Length') or 0)
-        try:
-            body = json.loads(self.rfile.read(n) or b'{}')
-        except ValueError:
-            body = {}
-        self._route(body)
-
-
-def make_server(token, port=0):
-    global TOKEN
-    TOKEN = token
-    return ThreadingHTTPServer(('127.0.0.1', port), H)
-
-
-if __name__ == '__main__':
-    import secrets, sys
-    tok = secrets.token_hex(8)
-    srv = make_server(tok, int(sys.argv[1]) if len(sys.argv) > 1 else 0)
-    print('porta', srv.server_address[1], 'token', tok, flush=True)
-    srv.serve_forever()
- + '{db:Status-Status}\t' + '
-class H(BaseHTTPRequestHandler):
-    server_version = 'SavanaBridge'
-
-    def log_message(self, *a):
-        pass
-
-    def _cors(self):
-        self.send_header('Access-Control-Allow-Origin', '*')
-        self.send_header('Access-Control-Allow-Headers', 'X-Savana-Token, Content-Type')
-        self.send_header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
-
-    def _json(self, obj, code=200):
-        data = json.dumps(obj).encode()
-        self.send_response(code)
-        self.send_header('Content-Type', 'application/json; charset=utf-8')
-        self.send_header('Content-Length', str(len(data)))
-        self._cors()
-        self.end_headers()
-        self.wfile.write(data)
-
-    def do_OPTIONS(self):
-        self.send_response(204)
-        self._cors()
-        self.end_headers()
-
-    def _route(self, body):
-        u = urllib.parse.urlparse(self.path)
-        q = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
-        if self.headers.get('X-Savana-Token') != TOKEN and q.get('t') != TOKEN:
-            return self._json({'err': 'não autorizado'}, 401)
-        r = u.path[5:] if u.path.startswith('/api/') else u.path
-        try:
-            if r == 'ping':
-                return self._json({'ok': True})
-            if r == 'sys':
-                return self._json(sysinfo())
-            if r == 'fs/list':
-                return self._json(fs_list(q['path'], q.get('hidden') == '1'))
-            if r == 'fs/read':
-                with open(q['path'], 'rb') as f:
-                    return self._json({'text': f.read(2_000_000).decode('utf-8', 'replace')})
-            if r == 'fs/raw':
-                ct = mimetypes.guess_type(q['path'])[0] or 'application/octet-stream'
-                with open(q['path'], 'rb') as f:
-                    data = f.read()
-                self.send_response(200)
-                self.send_header('Content-Type', ct)
-                self.send_header('Content-Length', str(len(data)))
-                self._cors()
-                self.end_headers()
-                return self.wfile.write(data)
-            if r == 'fs/write':
-                with open(body['path'], 'w', encoding='utf-8') as f:
-                    f.write(body.get('text', ''))
-                return self._json({'ok': True})
-            if r == 'fs/mkdir':
-                p = os.path.join(body['dir'], unique(body['dir'], body['name']))
-                os.makedirs(p)
-                return self._json({'path': p})
-            if r == 'fs/touch':
-                p = os.path.join(body['dir'], unique(body['dir'], body['name']))
-                open(p, 'a').close()
-                return self._json({'path': p})
-            if r == 'fs/rename':
-                if os.path.exists(body['to']):
-                    return self._json({'err': 'já existe um item com esse nome'})
-                shutil.move(body['from'], body['to'])
-                return self._json({'ok': True})
-            if r == 'fs/trash':
-                trash(body['path'])
-                return self._json({'ok': True})
-            if r == 'fs/restore':
-                restore(body['name'])
-                return self._json({'ok': True})
-            if r == 'fs/empty':
-                empty_trash()
-                return self._json({'ok': True})
-            if r == 'fs/delete':
-                delete(body['path'])
-                return self._json({'ok': True})
-            if r == 'exec':
-                return self._json(run(body['cmd'], body.get('cwd'), body.get('timeout', 120)))
-            if r == 'launch':
-                return self._json(launch(body))
-            if r == 'disks':
-                return self._json(disks())
-            if r == 'mount':
-                return self._json(mount(body['dev']))
-            if r == 'devices':
-                _, pci = sh(['lspci', '-nn'], timeout=10)
-                _, usb = sh(['lsusb'], timeout=10)
-                _, blocks = sh(['lsblk', '-J', '-o', 'NAME,PATH,SIZE,TYPE,FSTYPE,LABEL,MOUNTPOINT,MODEL,TRAN'], timeout=10)
-                _, interfaces = sh(['ip', '-brief', 'link'])
-                _, netdev = sh(['nmcli', '-t', '-f', 'DEVICE,TYPE,STATE,CONNECTION', 'device', 'status'])
-                return self._json({'pci': pci.splitlines(), 'usb': usb.splitlines(),
-                    'storage': json.loads(blocks) if blocks.strip() else {'blockdevices': []},
-                    'interfaces': interfaces.splitlines(), 'network': netdev.splitlines()})
-            if r == 'processes':
-                _, out = sh(['ps', '-eo', 'pid,ppid,comm,%cpu,%mem,stat,etime', '--sort=-%cpu'], timeout=10)
-                lines = out.splitlines()
-                items = []
-                for line in lines[1:201]:
-                    p = line.split(None, 6)
-                    if len(p) == 7:
-                        try:
-                            items.append({'pid': int(p[0]), 'ppid': int(p[1]), 'name': p[2],
-                                'cpu': p[3], 'mem': p[4], 'state': p[5], 'elapsed': p[6]})
-                        except ValueError:
-                            pass
-                return self._json({'processes': items})
-            if r == 'process/kill':
-                pid = int(body.get('pid', 0))
-                if pid <= 1 or pid == os.getpid():
-                    return self._json({'err': 'PID protegido ou inválido'}, 400)
-                try:
-                    os.kill(pid, 15)
-                    return self._json({'ok': True, 'pid': pid})
-                except ProcessLookupError:
-                    return self._json({'err': 'Processo não encontrado'}, 404)
-                except PermissionError:
-                    return self._json({'err': 'Permissão insuficiente'}, 403)
-            if r == 'net/status':
-                return self._json(network_status())
-            if r == 'net/wifi':
-                if body.get('on'):
-                    sh(['rfkill', 'unblock', 'wifi'])
-                code, out = sh(['nmcli', 'radio', 'wifi', 'on' if body.get('on') else 'off'])
-                return self._json({'out': out, 'error': code != 0, 'status': network_status()})
-            if r == 'net/list':
-                return self._json(wifi_networks())
-            if r == 'net/connect':
-                ssid = str(body.get('ssid', '')).strip()
-                password = str(body.get('password', ''))
-                bssid = str(body.get('bssid', '')).strip()
-                interface = str(body.get('interface', '')).strip()
-                if not ssid or len(ssid) > 128 or '\\x00' in ssid:
-                    return self._json({'err': 'SSID inválido'}, 400)
-                if bssid and not re.fullmatch(r'(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}', bssid):
-                    return self._json({'err': 'BSSID inválido'}, 400)
-                if interface and not re.fullmatch(r'[A-Za-z0-9_.:-]{1,32}', interface):
-                    return self._json({'err': 'Interface de rede inválida'}, 400)
-                argv = ['nmcli', '--wait', '60', 'device', 'wifi', 'connect', ssid]
-                if password:
-                    argv += ['password', password]
-                if interface:
-                    argv += ['ifname', interface]
-                if bssid:
-                    argv += ['bssid', bssid]
-                code, out = sh(argv, 70)
-                status = network_status()
-                return self._json({'out': out.strip(), 'error': code != 0,
-                                   'connected': bool(status.get('wifi_connected') and status.get('ssid') == ssid),
-                                   'status': status})
-            if r == 'power':
-                a = 'reboot' if body.get('a') == 'reboot' else 'poweroff'
-                subprocess.Popen(['sudo', '-n', 'systemctl', a])
-                return self._json({'ok': True})
-            if r == 'install/start':
-                return self._json(install_start(body))
-            if r == 'install/status':
-                return self._json(install_status())
-            return self._json({'err': 'rota desconhecida: ' + r}, 404)
-        except Exception as e:  # noqa
-            return self._json({'err': '%s: %s' % (type(e).__name__, e)})
-
-    def do_GET(self):
-        self._route({})
-
-    def do_POST(self):
-        n = int(self.headers.get('Content-Length') or 0)
-        try:
-            body = json.loads(self.rfile.read(n) or b'{}')
-        except ValueError:
-            body = {}
-        self._route(body)
-
-
-def make_server(token, port=0):
-    global TOKEN
-    TOKEN = token
-    return ThreadingHTTPServer(('127.0.0.1', port), H)
-
-
-if __name__ == '__main__':
-    import secrets, sys
-    tok = secrets.token_hex(8)
-    srv = make_server(tok, int(sys.argv[1]) if len(sys.argv) > 1 else 0)
-    print('porta', srv.server_address[1], 'token', tok, flush=True)
-    srv.serve_forever()
- + '{binary:Summary}\n'
-    code, out = sh(['dpkg-query', '-W', '-f=' + fmt], 60)
-    packages = []
-    for line in out.splitlines():
-        parts = line.split('\t', 3)
-        if len(parts) == 4 and parts[2] == 'installed':
-            packages.append({'name': parts[0], 'version': parts[1], 'description': parts[3]})
-    packages.sort(key=lambda item: item['name'].lower())
-    return {'packages': packages[:1200], 'count': len(packages), 'error': '' if code == 0 else out[-500:]}
-
-
-def package_remove(name):
-    if not re.fullmatch(r'[a-z0-9][a-z0-9+.-]{0,120}(?::[a-z0-9]+)?', name):
-        return {'err': 'nome de pacote inválido'}
-    protected = ('base-files', 'bash', 'coreutils', 'dpkg', 'apt', 'systemd', 'linux-image-generic',
-                 'grub-pc-bin', 'grub-efi-amd64-bin', 'savana-shell')
-    if name in protected or name.startswith(('linux-image-', 'linux-modules-', 'grub-', 'systemd-', 'savana-', 'casper')):
-        return {'err': 'este pacote é protegido pelo sistema'}
-    log = '/tmp/savana-package-remove.log'
-    handle = open(log, 'w')
-    process = subprocess.Popen(['sudo', '-n', 'apt-get', 'remove', '--purge', '-y', name],
-        env=ENV, stdin=subprocess.DEVNULL, stdout=handle, stderr=subprocess.STDOUT, start_new_session=True)
-    return {'ok': True, 'pid': process.pid, 'log': log}
-
-
-def panel_device_inventory():
-    _, usb = sh(['lsusb'])
-    _, pci = sh(['lspci', '-nn'])
-    _, storage = sh(['lsblk', '-o', 'NAME,MODEL,SIZE,TYPE,FSTYPE,MOUNTPOINTS'])
-    _, network = sh(['nmcli', '-f', 'DEVICE,TYPE,STATE,CONNECTION', 'device', 'status'])
-    _, display = sh(['wlr-randr'])
-    _, audio = sh(['wpctl', 'status'])
-    _, mobile = sh(['gio', 'mount', '-l'])
-    _, ios = sh(['idevice_id', '-l'])
-    return {'usb': usb.strip(), 'pci': pci.strip(), 'storage': storage.strip(),
-            'network': network.strip(), 'display': display.strip(), 'audio': audio.strip(),
-            'mobile': mobile.strip() + '\nDispositivos iOS (USB):\n' + ios.strip()}
-
-
-# ---------- servidor ----------
-class H(BaseHTTPRequestHandler):
-    server_version = 'SavanaBridge'
-
-    def log_message(self, *a):
-        pass
-
-    def _cors(self):
-        self.send_header('Access-Control-Allow-Origin', '*')
-        self.send_header('Access-Control-Allow-Headers', 'X-Savana-Token, Content-Type')
-        self.send_header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
-
-    def _json(self, obj, code=200):
-        data = json.dumps(obj).encode()
-        self.send_response(code)
-        self.send_header('Content-Type', 'application/json; charset=utf-8')
-        self.send_header('Content-Length', str(len(data)))
-        self._cors()
-        self.end_headers()
-        self.wfile.write(data)
-
-    def do_OPTIONS(self):
-        self.send_response(204)
-        self._cors()
-        self.end_headers()
-
-    def _route(self, body):
-        u = urllib.parse.urlparse(self.path)
-        q = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
-        if self.headers.get('X-Savana-Token') != TOKEN and q.get('t') != TOKEN:
-            return self._json({'err': 'não autorizado'}, 401)
-        r = u.path[5:] if u.path.startswith('/api/') else u.path
-        try:
-            if r == 'ping':
-                return self._json({'ok': True})
-            if r == 'sys':
-                return self._json(sysinfo())
             if r == 'fs/list':
                 return self._json(fs_list(q['path'], q.get('hidden') == '1'))
             if r == 'fs/read':
