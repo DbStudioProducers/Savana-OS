@@ -3,7 +3,7 @@ if [ -z "$WAYLAND_DISPLAY" ] && [ "$(tty)" = "/dev/tty1" ] && [ "$(id -un)" = "s
   export LANG=pt_BR.UTF-8 XKB_DEFAULT_LAYOUT=br XKB_DEFAULT_MODEL=abnt2
   export WLR_NO_HARDWARE_CURSORS=1 GDK_BACKEND=wayland NO_AT_BRIDGE=1
   unset WLR_RENDERER LIBGL_ALWAYS_SOFTWARE GALLIUM_DRIVER WEBKIT_DISABLE_COMPOSITING_MODE WEBKIT_DISABLE_DMABUF_RENDERER
-  T=$(sed -n 's/.*savana.testnav=\\([^ ]*\\).*/\\1/p' /proc/cmdline); [ -n "$T" ] && export SAVANA_TEST_NAV="$T"
+  T=$(sed -n 's/.*savana.testnav=\([^ ]*\).*/\1/p' /proc/cmdline); [ -n "$T" ] && export SAVANA_TEST_NAV="$T"
   while true; do
     cage -s -- /usr/local/bin/savana-shell >> "$HOME/cage.log" 2>&1
     RC=$?
