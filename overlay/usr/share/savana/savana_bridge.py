@@ -308,8 +308,11 @@ def device_inventory():
     _, network = sh(['nmcli', '-f', 'DEVICE,TYPE,STATE,CONNECTION', 'device', 'status'])
     _, display = sh(['wlr-randr'])
     _, audio = sh(['wpctl', 'status'])
+    _, mobile = sh(['gio', 'mount', '-l'])
+    _, ios = sh(['idevice_id', '-l'])
     return {'usb': usb.strip(), 'pci': pci.strip(), 'storage': storage.strip(),
-            'network': network.strip(), 'display': display.strip(), 'audio': audio.strip()}
+            'network': network.strip(), 'display': display.strip(), 'audio': audio.strip(),
+            'mobile': (mobile + '\\nDispositivos iOS (USB):\\n' + ios).strip()}
 
 
 # ---------- servidor ----------
