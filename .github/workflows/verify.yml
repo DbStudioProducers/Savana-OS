@@ -39,5 +39,17 @@ jobs:
           bash -n build/02-iso.sh
           python3 -m py_compile overlay/usr/share/savana/savana_bridge.py overlay/usr/local/bin/savana-shell
           python3 -m compileall -q overlay/usr/share/savana overlay/usr/local/bin
+      - name: Validate embedded desktop interface JavaScript
+        run: |
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          html = Path("ui/index.html").read_text(encoding="utf-8")
+          scripts = re.findall(r"<script\\b[^>]*>(.*?)</script>", html, flags=re.I | re.S)
+          if not scripts:
+              raise SystemExit("No inline JavaScript found in ui/index.html")
+          Path("/tmp/savana-ui-check.js").write_text("\\n;\\n".join(scripts), encoding="utf-8")
+          PY
+          node --check /tmp/savana-ui-check.js
       - name: Run unit tests
         run: python3 -m unittest discover -s tests -v
