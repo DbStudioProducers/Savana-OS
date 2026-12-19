@@ -70,20 +70,26 @@ def unique_download_name(name):
 
 
 def download_started(context, download):
+    state = {'failed': False, 'name': 'download'}
+
     def choose_destination(item, suggested):
         destination = unique_download_name(suggested)
+        state['name'] = os.path.basename(destination)
         item.set_destination(Gio.File.new_for_path(destination).get_uri())
-        send({'k': 'download', 'state': 'started', 'name': os.path.basename(destination)})
+        send({'k': 'download', 'state': 'started', 'name': state['name']})
         return True
 
+    def failed(item, error):
+        state['failed'] = True
+        send({'k': 'download', 'state': 'failed', 'message': str(error)})
+
+    def finished(item):
+        if not state['failed']:
+            send({'k': 'download', 'state': 'finished', 'name': state['name']})
+
     download.connect('decide-destination', choose_destination)
-    download.connect('finished', lambda item: send({
-        'k': 'download', 'state': 'finished',
-        'name': os.path.basename(Gio.File.new_for_uri(item.get_destination()).get_path() or 'download')
-    }))
-    download.connect('failed', lambda item, error: send({
-        'k': 'download', 'state': 'failed', 'message': str(error)
-    }))
+    download.connect('failed', failed)
+    download.connect('finished', finished)
 
 
 web_ctx.connect('download-started', download_started)
