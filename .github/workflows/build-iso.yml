@@ -46,6 +46,7 @@ jobs:
         run: |
           bash -n overlay/usr/local/sbin/savana-install
           python3 -m py_compile overlay/usr/share/savana/savana_bridge.py
+          python3 -m unittest discover -s tests -v
 
       - name: Construir sistema base
         run: sudo -E env W=/work bash build/01-base.sh
