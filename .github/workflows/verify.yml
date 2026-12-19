@@ -1,0 +1,43 @@
+name: Verify Savana OS source
+
+on:
+  push:
+    paths:
+      - "overlay/**"
+      - "ui/**"
+      - "tests/**"
+      - "build/**"
+      - ".github/workflows/verify.yml"
+  pull_request:
+    paths:
+      - "overlay/**"
+      - "ui/**"
+      - "tests/**"
+      - "build/**"
+      - ".github/workflows/verify.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: savana-verify-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Static checks and unit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Validate shell and Python syntax
+        run: |
+          bash -n overlay/usr/local/sbin/savana-install
+          bash -n build/01-base.sh
+          bash -n build/02-iso.sh
+          python3 -m py_compile overlay/usr/share/savana/savana_bridge.py overlay/usr/local/bin/savana-shell
+          python3 -m compileall -q overlay/usr/share/savana overlay/usr/local/bin
+      - name: Run unit tests
+        run: python3 -m unittest discover -s tests -v
