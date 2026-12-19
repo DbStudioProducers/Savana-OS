@@ -249,6 +249,7 @@ const now=Date.now();
 ST.fs=ST.fs||{r:{n:'Savana HD',t:'d',p:null,m:now},h:{n:'Início',t:'d',p:'r',m:now},d:{n:'Documentos',t:'d',p:'h',m:now},i:{n:'Imagens',t:'d',p:'h',m:now},w:{n:'Downloads',t:'d',p:'h',m:now},n1:{n:'Nota rápida.txt',t:'f',p:'d',c:'Bem-vindo ao Savana Lion.\n\nEste texto é salvo automaticamente.',m:now},n2:{n:'Proposta de marca.txt',t:'f',p:'d',c:'Identidade: sol sobre o horizonte.',m:now}};
 ST.th=ST.th||'auto';ST.nm=ST.nm||'Visitante';ST.br=ST.br||100;ST.vol=ST.vol??60;ST.wifi=ST.wifi!==false;ST.dnd=!!ST.dnd;
 ST.bm=ST.bm||[{u:'savana://leao',t:'Leão'},{u:'savana://sistema',t:'Savana Lion'}];
+ST.hist=Array.isArray(ST.hist)?ST.hist:[];
 if(!ST.v){ST.v=2;if(ST.fs.h&&!ST.fs.u){ST.fs.u={n:'Users',t:'d',p:'r',m:now};ST.fs.h.p='u';ST.fs.h.n=ST.nm}
  if(ST.fs.d)ST.fs[uid()]={n:'ola.bat',t:'f',p:'d',c:'@echo off\necho Olá, %USERNAME%!\nset /p NOME=Qual é o seu nome?\nif "%NOME%"=="" (\n  echo Nome vazio.\n) else (\n  echo Prazer, %NOME%!\n)\nfor /l %%i in (1,1,3) do echo Contagem %%i\npause\n',m:now}}
 if(!ST.fs.z)ST.fs.z={n:'$Recycle.Bin',t:'d',p:'r',m:now};
@@ -392,20 +393,21 @@ function termReal(b,arg,wn){
  brSys().then(s=>{SY=s;cwd=s.home;w('Savana Lion — Terminal (bash)');w('Programas do Windows: wine programa.exe');w('');pr();inp.focus()})}
 
 const NAVS=new Set();let NID=0;
-window.savanaEvt=e=>{if(e.k==='nav')NAVS.forEach(f=>f(e))};
+window.savanaEvt=e=>{if(e.k==='nav')NAVS.forEach(f=>f(e));else if(e.k==='download'){if(e.state==='finished')toast('Downloads','Download concluído: '+(e.name||'arquivo'));else if(e.state==='failed')toast('Downloads','Falha no download: '+(e.message||''));else toast('Downloads','Baixando: '+(e.name||'arquivo'))}};
 const npost=m=>{try{window.webkit.messageHandlers.savana.postMessage(JSON.stringify(m))}catch(_){}};
 function navReal(b,arg,wn){
  const T=[],mk=u=>({id:++NID,u,t:'',nat:false,bk:false,fw:false,h:[u],i:0});let c=0,last='';
  const isX=u=>/^https?:\/\//i.test(u);T.push(mk('savana://inicio'));
- b.innerHTML=`<div class="nv"><div class="tabs"></div><div class="tool"><button data-a="bk" aria-label="Voltar">${S('<path d="M15 5l-7 7 7 7"/>')}</button><button data-a="fw" aria-label="Avançar">${S('<path d="M9 5l7 7-7 7"/>')}</button><button data-a="rl" aria-label="Recarregar">${S('<path d="M19 12a7 7 0 1 1-2.2-5.1M19 4v4h-4"/>')}</button><form class="af"><input class="ad" spellcheck="false" placeholder="Buscar ou digitar endereço"></form><button data-a="st" aria-label="Favoritar">${S('<path d="M12 4l2.4 5 5.4.7-4 3.8 1 5.4L12 16.2 7.2 18.9l1-5.4-4-3.8 5.4-.7z"/>')}</button></div><div class="bms"></div><div class="pg"></div></div>`;
+ b.innerHTML=`<div class="nv"><div class="tabs"></div><div class="tool"><button data-a="bk" aria-label="Voltar">${S('<path d="M15 5l-7 7 7 7"/>')}</button><button data-a="fw" aria-label="Avançar">${S('<path d="M9 5l7 7-7 7"/>')}</button><button data-a="rl" aria-label="Recarregar">${S('<path d="M19 12a7 7 0 1 1-2.2-5.1M19 4v4h-4"/>')}</button><form class="af"><input class="ad" spellcheck="false" placeholder="Buscar ou digitar endereço"></form><button data-a="st" aria-label="Favoritar">${S('<path d="M12 4l2.4 5 5.4.7-4 3.8 1 5.4L12 16.2 7.2 18.9l1-5.4-4-3.8 5.4-.7z"/>')}</button><button data-a="hi" aria-label="Histórico">${S('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>')}</button></div><div class="bms"></div><div class="pg"></div></div>`;
  const q=s=>b.querySelector(s);
  const D=()=>{const t=T[c];let p=t.nat?{t:t.t||t.u,h:''}:page(t.u);if(!t.nat)t.t=p.t;
   q('.tabs').innerHTML=T.map((x,i)=>`<div class="tab ${i===c?'on':''}" data-t="${i}"><span>${E(x.t||x.u||'Nova aba')}</span><i data-x="${i}">×</i></div>`).join('')+`<button data-a="nt" aria-label="Nova aba">+</button>`;
   const ad=q('.ad');if(document.activeElement!==ad)ad.value=t.nat?t.u:(t.u==='savana://inicio'?'':t.u);
   const on=ST.bm.some(y=>y.u===t.u);q('[data-a=st]').style.color=on?'var(--accent)':'';q('[data-a=st] path').setAttribute('fill',on?'currentColor':'none');
   q('.bms').innerHTML=ST.bm.map(x=>`<a data-go="${E(x.u)}">${E(x.t)}</a>`).join('');q('.pg').innerHTML=p.h;last='';sy()};
+ const remember=u=>{if(!isX(u))return;ST.hist=ST.hist.filter(x=>x.u!==u);ST.hist.unshift({u,t:u,at:Date.now()});ST.hist=ST.hist.slice(0,300);save()};
  const go=u=>{const t=T[c];
-  if(isX(u)){if(t.nat)npost({a:'nav.go',id:t.id,url:u});else{t.nat=true;npost({a:'nav.open',id:t.id,url:u})}t.u=u}
+  if(isX(u)){remember(u);if(t.nat)npost({a:'nav.go',id:t.id,url:u});else{t.nat=true;npost({a:'nav.open',id:t.id,url:u})}t.u=u}
   else{if(t.nat){npost({a:'nav.close',id:t.id});t.nat=false;t.id=++NID}t.h=t.h.slice(0,t.i+1);t.h.push(u);t.i=t.h.length-1;t.u=u}D()};
  const norm=v=>{v=v.trim();if(!v)return T[c].u;if(/^savana:\/\//.test(v)||/^https?:\/\/\S+$/i.test(v))return v;if(/^[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(v))return 'https://'+v;return 'https://duckduckgo.com/?q='+encodeURIComponent(v)};
  const sy=()=>{if(!b.isConnected){T.forEach(t=>t.nat&&npost({a:'nav.close',id:t.id}));clearInterval(iv);NAVS.delete(ev);return}
@@ -413,9 +415,10 @@ function navReal(b,arg,wn){
   const vis=t.nat&&!wn.hidden&&FW===wn&&h>20&&!document.querySelector('#spot.on,#lp.on,#lk.on,#bt.on,#ddm,#ccp:not([hidden])');
   const k=[t.id,vis,Math.round(r.left),Math.round(top),Math.round(r.width),Math.round(h)].join();
   if(k!==last){last=k;npost({a:'nav.show',id:t.id,v:vis,x:Math.round(r.left),y:Math.round(top),w:Math.round(r.width),h:Math.round(h)})}};
- const ev=e=>{const t=T.find(x=>x.id===e.id);if(!t)return;t.t=e.t||t.t;if(e.u)t.u=e.u;t.bk=e.bk;t.fw=e.fw;D()};
+ const ev=e=>{const t=T.find(x=>x.id===e.id);if(!t)return;t.t=e.t||t.t;if(e.u)t.u=e.u;if(e.u&&t.t){const item=ST.hist.find(x=>x.u===e.u);if(item){item.t=t.t;save()}}t.bk=e.bk;t.fw=e.fw;D()};
  NAVS.add(ev);const iv=setInterval(sy,150);
- b.onclick=e=>{const a=e.target.closest('[data-a]'),g=e.target.closest('[data-go]'),x=e.target.closest('[data-x]'),tb=e.target.closest('[data-t]'),t=T[c];
+ b.onclick=e=>{const a=e.target.closest('[data-a]'),g=e.target.closest('[data-go]'),hg=e.target.closest('[data-hgo]'),x=e.target.closest('[data-x]'),tb=e.target.closest('[data-t]'),t=T[c];
+  if(hg){go(hg.dataset.hgo);return}
   if(g){e.preventDefault();go(g.dataset.go);return}
   if(x){const i=+x.dataset.x;if(T[i].nat)npost({a:'nav.close',id:T[i].id});T.splice(i,1);if(!T.length)T.push(mk('savana://inicio'));c=Math.min(c>i?c-1:c,T.length-1);D();return}
   if(tb){c=+tb.dataset.t;D();return}
@@ -423,6 +426,7 @@ function navReal(b,arg,wn){
    if(k==='bk'){if(t.nat){if(t.bk)npost({a:'nav.back',id:t.id});else{npost({a:'nav.close',id:t.id});t.nat=false;t.id=++NID;t.u='savana://inicio';D()}}else if(t.i>0){t.i--;t.u=t.h[t.i];D()}}
    else if(k==='fw'){if(t.nat){if(t.fw)npost({a:'nav.fwd',id:t.id})}else if(t.i<t.h.length-1){t.i++;t.u=t.h[t.i];D()}}
    else if(k==='rl'){if(t.nat)npost({a:'nav.reload',id:t.id});else D()}
+   else if(k==='hi'){q('.pg').innerHTML='<div class="stg"><h3>Histórico de navegação</h3>'+ST.hist.slice(0,40).map(x=>'<button class="wide" data-hgo="'+E(x.u)+'">'+E(x.t||x.u)+'<small style="display:block">'+E(new Date(x.at).toLocaleString('pt-BR'))+'</small></button>').join('')+'</div>'}
    else if(k==='nt'){T.push(mk('savana://inicio'));c=T.length-1;D()}
    else if(k==='st'){const j=ST.bm.findIndex(y=>y.u===t.u);j<0?ST.bm.push({u:t.u,t:t.t||t.u}):ST.bm.splice(j,1);save();D()}}};
  b.onsubmit=e=>{e.preventDefault();const f=e.target;f.classList.contains('af')?go(norm(q('.ad').value)):go('https://duckduckgo.com/?q='+encodeURIComponent(f.elements.q.value))};
