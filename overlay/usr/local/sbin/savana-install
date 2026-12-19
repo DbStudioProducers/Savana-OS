@@ -59,12 +59,16 @@ for m in dev dev/pts proc sys run; do mount --bind /$m $T/$m; done
 cp /etc/resolv.conf $T/etc/resolv.conf 2>/dev/null
 # usuário escolhido (substitui o usuário "savana" da sessão live)
 if [ "$USERN" != savana ]; then
-  chroot $T usermod -l "$USERN" -d "/home/$USERN" -m savana && chroot $T groupmod -n "$USERN" savana
-  rm -f $T/etc/sudoers.d/savana; echo "$USERN ALL=(ALL) NOPASSWD:ALL" > $T/etc/sudoers.d/$USERN; chmod 440 $T/etc/sudoers.d/$USERN
-  sed -i "s/--autologin savana/--autologin $USERN/" $T/etc/systemd/system/getty@tty1.service.d/autologin.conf
+  chroot "$T" usermod -l "$USERN" -d "/home/$USERN" -m savana || fail "renomear usuário"
+  chroot "$T" groupmod -n "$USERN" savana || fail "renomear grupo"
+  sed -i "s/--autologin savana/--autologin $USERN/" "$T/etc/systemd/system/getty@tty1.service.d/autologin.conf"
 fi
-sed -i 's/\[ "$(id -un)" = "savana" \]/[ "$(id -u)" = "1000" ]/' $T/etc/profile.d/zz-savana-session.sh
-echo "$USERN:$PASS" | chroot $T chpasswd || fail "senha"
+sed -i 's/\[ "$(id -un)" = "savana" \]/[ "$(id -u)" = "1000" ]/' "$T/etc/profile.d/zz-savana-session.sh"
+# A sessão live pode usar sudo sem senha; o sistema instalado não.
+# Remove qualquer regra NOPASSWD criada pela imagem live e exige a senha escolhida no instalador.
+rm -f "$T/etc/sudoers.d/savana" "$T/etc/sudoers.d/$USERN"
+chroot "$T" usermod -aG sudo "$USERN" || fail "grupo sudo"
+echo "$USERN:$PASS" | chroot "$T" chpasswd || fail "senha"
 rm -f $T/etc/casper.conf
 chroot $T systemd-machine-id-setup >/dev/null 2>&1
 chroot $T update-initramfs -c -k "$KVER" 2>&1 | tail -2 || fail "initramfs"
