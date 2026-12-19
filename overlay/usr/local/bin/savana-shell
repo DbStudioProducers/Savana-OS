@@ -3,6 +3,7 @@
 reais do Navegador (WebViews nativas posicionadas sobre a área de conteúdo da janela do Navegador)."""
 import json, os, secrets, sys, threading
 import re
+from urllib.parse import urlsplit
 import gi
 gi.require_version('Gtk', '3.0')
 gi.require_version('WebKit2', '4.1')
@@ -100,12 +101,28 @@ def send(evt):
 
 
 def policy(v, dec, typ):
-    if typ == WebKit2.PolicyDecisionType.NEW_WINDOW_ACTION:   # links com target=_blank abrem na mesma aba
-        uri = dec.get_navigation_action().get_request().get_uri()
-        dec.ignore()
-        v.load_uri(uri)
-        return True
-    return False
+    if typ not in (WebKit2.PolicyDecisionType.NAVIGATION_ACTION,
+                   WebKit2.PolicyDecisionType.NEW_WINDOW_ACTION):
+        return False
+    uri = dec.get_navigation_action().get_request().get_uri() or ''
+    scheme = urlsplit(uri).scheme.lower()
+    if scheme in ('http', 'https'):
+        if typ == WebKit2.PolicyDecisionType.NEW_WINDOW_ACTION:
+            dec.ignore()
+            v.load_uri(uri)
+            return True
+        return False
+    dec.ignore()
+    if scheme in ('mailto', 'tel'):
+        try:
+            Gio.AppInfo.launch_default_for_uri(uri, None)
+        except Exception as error:
+            send({'k': 'download', 'state': 'failed',
+                  'message': 'Não foi possível abrir o link externo: %s' % error})
+    else:
+        send({'k': 'download', 'state': 'failed',
+              'message': 'Navegação bloqueada por usar um protocolo não permitido.'})
+    return True
 
 
 def mkview(vid, url):
