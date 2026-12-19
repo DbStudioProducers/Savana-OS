@@ -7,6 +7,7 @@ on:
       - "build/**"
       - "overlay/**"
       - "ui/**"
+      - "tests/**"
       - ".github/workflows/build-iso.yml"
   push:
     paths:
