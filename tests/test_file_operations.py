@@ -1,0 +1,76 @@
+import importlib.util
+import os
+import tempfile
+import unittest
+from pathlib import Path
+
+MODULE = Path(__file__).parents[1] / "overlay/usr/share/savana/savana_bridge.py"
+SPEC = importlib.util.spec_from_file_location("savana_bridge", MODULE)
+bridge = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(bridge)
+
+
+class FileOperationsTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.source = self.root / "origem"
+        self.dest = self.root / "destino"
+        self.source.mkdir()
+        self.dest.mkdir()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_copy_file_without_overwrite(self):
+        file = self.source / "relatorio.txt"
+        file.write_text("conteudo", encoding="utf-8")
+        copied = Path(bridge.fs_copy(str(file), str(self.dest)))
+        self.assertEqual(copied.read_text(encoding="utf-8"), "conteudo")
+        (self.dest / "relatorio.txt").write_text("existente", encoding="utf-8")
+        copied_again = Path(bridge.fs_copy(str(file), str(self.dest)))
+        self.assertEqual(copied_again.name, "relatorio.txt 2")
+        self.assertEqual((self.dest / "relatorio.txt").read_text(encoding="utf-8"), "existente")
+
+    def test_copy_directory_and_reject_recursive_copy(self):
+        folder = self.source / "projeto"
+        folder.mkdir()
+        (folder / "a.txt").write_text("a", encoding="utf-8")
+        copied = Path(bridge.fs_copy(str(folder), str(self.dest)))
+        self.assertEqual((copied / "a.txt").read_text(encoding="utf-8"), "a")
+        with self.assertRaises(ValueError):
+            bridge.fs_copy(str(folder), str(folder))
+
+    def test_move_and_collision(self):
+        file = self.source / "arquivo.txt"
+        file.write_text("x", encoding="utf-8")
+        moved = Path(bridge.fs_move(str(file), str(self.dest)))
+        self.assertTrue(moved.exists())
+        with self.assertRaises(FileExistsError):
+            bridge.fs_move(str(moved), str(self.dest))
+
+    def test_search_is_case_insensitive_and_bounded(self):
+        (self.source / "Manual Savana.txt").write_text("x", encoding="utf-8")
+        (self.source / "outro.txt").write_text("x", encoding="utf-8")
+        results = bridge.fs_search(str(self.source), "sAvAnA", 1)
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0]["n"], "Manual Savana.txt")
+
+    def test_search_requires_query(self):
+        with self.assertRaises(ValueError):
+            bridge.fs_search(str(self.source), "  ")
+
+    def test_symlink_copy_is_rejected(self):
+        target = self.source / "target.txt"
+        target.write_text("x", encoding="utf-8")
+        link = self.source / "link.txt"
+        try:
+            link.symlink_to(target)
+        except OSError:
+            self.skipTest("symlinks unavailable")
+        with self.assertRaises(ValueError):
+            bridge.fs_copy(str(link), str(self.dest))
+
+
+if __name__ == "__main__":
+    unittest.main()
