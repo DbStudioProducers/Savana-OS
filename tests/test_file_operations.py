@@ -3,8 +3,11 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+import sys
 
-MODULE = Path(__file__).parents[1] / "overlay/usr/share/savana/savana_bridge.py"
+MODULE_DIR = Path(__file__).parents[1] / "overlay/usr/share/savana"
+sys.path.insert(0, str(MODULE_DIR))
+MODULE = MODULE_DIR / "savana_bridge.py"
 SPEC = importlib.util.spec_from_file_location("savana_bridge", MODULE)
 bridge = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(bridge)
