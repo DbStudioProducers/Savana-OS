@@ -42,6 +42,11 @@ jobs:
           sudo apt-get install -y --no-install-recommends ca-certificates
           df -h
 
+      - name: Validar sintaxe dos scripts de instalação
+        run: |
+          bash -n overlay/usr/local/sbin/savana-install
+          python3 -m py_compile overlay/usr/share/savana/savana_bridge.py
+
       - name: Construir sistema base
         run: sudo -E env W=/work bash build/01-base.sh
 
