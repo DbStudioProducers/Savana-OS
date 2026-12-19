@@ -81,6 +81,67 @@ def delete(path):
     shutil.rmtree(path) if os.path.isdir(path) and not os.path.islink(path) else os.remove(path)
 
 
+
+def fs_copy(source, destination_dir):
+    """Copia arquivo/pasta para um diretório sem sobrescrever itens existentes."""
+    source = os.path.abspath(source)
+    destination_dir = os.path.abspath(destination_dir)
+    if not os.path.lexists(source) or not os.path.isdir(destination_dir):
+        raise FileNotFoundError("Origem ou pasta de destino não encontrada.")
+    if os.path.islink(source):
+        raise ValueError("Cópia de links simbólicos não é permitida.")
+    target = os.path.join(destination_dir, unique(destination_dir, os.path.basename(source.rstrip(os.sep))))
+    if os.path.isdir(source):
+        if os.path.commonpath([source, destination_dir]) == source:
+            raise ValueError("Não é possível copiar uma pasta para dentro dela mesma.")
+        shutil.copytree(source, target, symlinks=False)
+    else:
+        shutil.copy2(source, target, follow_symlinks=False)
+    return target
+
+
+def fs_move(source, destination_dir):
+    """Move para uma pasta sem sobrescrever arquivos ou diretórios."""
+    source = os.path.abspath(source)
+    destination_dir = os.path.abspath(destination_dir)
+    if not os.path.lexists(source) or not os.path.isdir(destination_dir):
+        raise FileNotFoundError("Origem ou pasta de destino não encontrada.")
+    if os.path.islink(source):
+        raise ValueError("Movimentação de links simbólicos não é permitida.")
+    if os.path.isdir(source) and os.path.commonpath([source, destination_dir]) == source:
+        raise ValueError("Não é possível mover uma pasta para dentro dela mesma.")
+    target = os.path.join(destination_dir, os.path.basename(source.rstrip(os.sep)))
+    if os.path.lexists(target):
+        raise FileExistsError("Já existe um item com esse nome no destino.")
+    return shutil.move(source, target)
+
+
+def fs_search(root, query, limit=200):
+    """Pesquisa nomes de arquivos/pastas sem seguir links simbólicos."""
+    root = os.path.abspath(root)
+    if not os.path.isdir(root):
+        raise FileNotFoundError("Pasta de pesquisa não encontrada.")
+    needle = query.casefold().strip()
+    if not needle:
+        raise ValueError("Digite algo para pesquisar.")
+    limit = max(1, min(int(limit), 500))
+    found = []
+    for current, dirs, files in os.walk(root, followlinks=False):
+        dirs[:] = [d for d in dirs if not d.startswith(".") and not os.path.islink(os.path.join(current, d))]
+        for name in dirs + files:
+            if needle in name.casefold():
+                path = os.path.join(current, name)
+                try:
+                    st = os.lstat(path)
+                    found.append({"n": name, "path": path, "d": os.path.isdir(path) and not os.path.islink(path),
+                                  "s": 0 if os.path.isdir(path) else st.st_size, "m": int(st.st_mtime)})
+                except OSError:
+                    continue
+                if len(found) >= limit:
+                    return found
+    return found
+
+
 # ---------- comandos e programas ----------
 WRAP = 'cd "$1" 2>/dev/null || cd ~; shift; eval "$1"; ec=$?; printf "\\n@@CWD@@%s\\n" "$PWD"; exit $ec'
 
@@ -271,6 +332,12 @@ class H(BaseHTTPRequestHandler):
                 p = os.path.join(body['dir'], unique(body['dir'], body['name']))
                 open(p, 'a').close()
                 return self._json({'path': p})
+            if r == 'fs/copy':
+                return self._json({'path': fs_copy(body['from'], body['dir'])})
+            if r == 'fs/move':
+                return self._json({'path': fs_move(body['from'], body['dir'])})
+            if r == 'fs/search':
+                return self._json({'items': fs_search(q['path'], q.get('q', ''), q.get('limit', 200))})
             if r == 'fs/rename':
                 if os.path.exists(body['to']):
                     return self._json({'err': 'já existe um item com esse nome'})
