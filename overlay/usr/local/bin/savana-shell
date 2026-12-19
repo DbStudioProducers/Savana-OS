@@ -2,10 +2,11 @@
 """Savana Lion - shell gráfico: abre a interface em tela cheia, liga a ponte do sistema e hospeda as páginas
 reais do Navegador (WebViews nativas posicionadas sobre a área de conteúdo da janela do Navegador)."""
 import json, os, secrets, sys, threading
+import re
 import gi
 gi.require_version('Gtk', '3.0')
 gi.require_version('WebKit2', '4.1')
-from gi.repository import Gtk, GLib, WebKit2
+from gi.repository import Gtk, GLib, WebKit2, Gio
 
 sys.path.insert(0, '/usr/share/savana')
 import savana_bridge as B
@@ -37,11 +38,10 @@ st = ui.get_settings()
 st.set_allow_file_access_from_file_urls(True)
 st.set_allow_universal_access_from_file_urls(True)
 st.set_enable_developer_extras(False)
-for name in ('set_hardware_acceleration_policy',):
-    try:
-        getattr(st, name)(WebKit2.HardwareAccelerationPolicy.NEVER)
-    except Exception:  # noqa
-        pass
+try:
+    st.set_hardware_acceleration_policy(WebKit2.HardwareAccelerationPolicy.ON_DEMAND)
+except Exception:  # noqa
+    pass
 ui.connect('context-menu', lambda *a: True)
 
 win = Gtk.Window()
@@ -54,6 +54,39 @@ win.fullscreen()
 win.connect('destroy', Gtk.main_quit)
 
 views = {}
+DOWNLOAD_DIR = os.path.expanduser('~/Downloads')
+os.makedirs(DOWNLOAD_DIR, exist_ok=True)
+
+
+def unique_download_name(name):
+    name = os.path.basename(str(name or 'download')).replace('\\x00', '')
+    name = re.sub(r'[\\\\/]+', '_', name).strip(' .') or 'download'
+    stem, suffix = os.path.splitext(name)
+    candidate, index = name, 2
+    while os.path.exists(os.path.join(DOWNLOAD_DIR, candidate)):
+        candidate = '%s (%d)%s' % (stem or 'download', index, suffix)
+        index += 1
+    return os.path.join(DOWNLOAD_DIR, candidate)
+
+
+def download_started(context, download):
+    def choose_destination(item, suggested):
+        destination = unique_download_name(suggested)
+        item.set_destination(Gio.File.new_for_path(destination).get_uri())
+        send({'k': 'download', 'state': 'started', 'name': os.path.basename(destination)})
+        return True
+
+    download.connect('decide-destination', choose_destination)
+    download.connect('finished', lambda item: send({
+        'k': 'download', 'state': 'finished',
+        'name': os.path.basename(Gio.File.new_for_uri(item.get_destination()).get_path() or 'download')
+    }))
+    download.connect('failed', lambda item, error: send({
+        'k': 'download', 'state': 'failed', 'message': str(error)
+    }))
+
+
+web_ctx.connect('download-started', download_started)
 
 
 def send(evt):
@@ -73,7 +106,7 @@ def mkview(vid, url):
     v = WebKit2.WebView.new_with_context(web_ctx)
     s = v.get_settings()
     try:
-        s.set_hardware_acceleration_policy(WebKit2.HardwareAccelerationPolicy.NEVER)
+        s.set_hardware_acceleration_policy(WebKit2.HardwareAccelerationPolicy.ON_DEMAND)
     except Exception:  # noqa
         pass
     s.set_javascript_can_open_windows_automatically(False)
@@ -89,6 +122,25 @@ def mkview(vid, url):
     for sig in ('notify::title', 'notify::uri', 'load-changed'):
         v.connect(sig, upd)
     v.connect('decide-policy', policy)
+
+    def permission_request(view, request):
+        origin = view.get_uri() or 'site desconhecido'
+        kind = type(request).__name__.replace('PermissionRequest', '').replace('Request', '')
+        dialog = Gtk.MessageDialog(
+            transient_for=win, modal=True, message_type=Gtk.MessageType.QUESTION,
+            buttons=Gtk.ButtonsType.YES_NO,
+            text='Permitir acesso solicitado pelo site?'
+        )
+        dialog.format_secondary_text('%s solicita: %s. Permita somente se confiar neste site.' % (origin, kind or 'um recurso'))
+        response = dialog.run()
+        dialog.destroy()
+        if response == Gtk.ResponseType.YES:
+            request.allow()
+        else:
+            request.deny()
+        return True
+
+    v.connect('permission-request', permission_request)
     views[vid] = v
     v.load_uri(url)
     v.hide()
