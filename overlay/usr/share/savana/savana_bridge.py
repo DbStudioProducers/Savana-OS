@@ -189,6 +189,17 @@ def install_start(d):
     if not re.fullmatch(r'/dev/[a-zA-Z0-9]+', disk) or not re.fullmatch(r'[a-z_][a-z0-9_-]{0,30}', user) \
             or not re.fullmatch(r'[a-zA-Z0-9-]{1,30}', host) or len(d.get('password', '')) < 1:
         return {'err': 'dados inválidos'}
+
+    # Validação antecipada para evitar iniciar a interface de instalação com um destino inseguro.
+    disk_type_code, disk_type = sh(['lsblk', '-dnro', 'TYPE', '--', disk])
+    if disk_type_code != 0 or disk_type.strip() != 'disk':
+        return {'err': 'Selecione um disco inteiro válido; partições não podem ser destino.'}
+    mount_code, mountpoints = sh(['lsblk', '-nrpo', 'MOUNTPOINT', '--', disk])
+    if mount_code != 0:
+        return {'err': 'Não foi possível verificar os pontos de montagem do disco.'}
+    if any(line.strip() for line in mountpoints.splitlines()):
+        return {'err': 'O disco possui partições montadas. Desmonte-as antes de instalar.'}
+
     open(LOG, 'w').close()
     env = dict(ENV, SAVANA_PASS=d['password'])
     subprocess.Popen(['sudo', '-n', '-E', '/usr/local/sbin/savana-install', '--disk', disk, '--user', user, '--host', host],
