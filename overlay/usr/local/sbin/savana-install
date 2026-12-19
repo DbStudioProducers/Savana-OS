@@ -16,13 +16,34 @@ cleanup(){ for m in run sys proc dev/pts dev boot/efi ""; do umount -l "$T/$m" 2
 [ -b "$DISK" ] || fail "disco inválido: $DISK"
 [ -n "$PASS" ] || fail "senha vazia"
 [[ "$USERN" =~ ^[a-z_][a-z0-9_-]{0,30}$ ]] || fail "nome de usuário inválido"
-# nunca instalar no disco do qual o sistema está rodando
-LIVEDEV=$(findmnt -n -o SOURCE /cdrom 2>/dev/null | sed 's/p\?[0-9]*$//')
-[ -n "$LIVEDEV" ] && [ "$LIVEDEV" = "$DISK" ] && fail "esse é o disco de instalação (live)"
+[[ "$HOSTN" =~ ^[a-zA-Z0-9-]{1,30}$ ]] || fail "nome de computador inválido"
+
+# Somente discos inteiros; partições e dispositivos especiais são recusados.
+DISK=$(readlink -f -- "$DISK") || fail "não foi possível resolver o disco"
+[ "$(lsblk -dnro TYPE -- "$DISK" 2>/dev/null)" = "disk" ] || fail "selecione um disco inteiro (não uma partição)"
+
+# Nunca apagar o dispositivo que contém a sessão live ou o sistema em execução.
+# A cadeia de ancestrais também cobre fontes LVM/device-mapper.
+for mountpoint in / /cdrom /run/live/medium; do
+  SOURCE=$(findmnt -nro SOURCE --target "$mountpoint" 2>/dev/null || true)
+  SOURCE=${SOURCE%%[*}
+  if [ -n "$SOURCE" ] && [ -b "$SOURCE" ]; then
+    SOURCE=$(readlink -f -- "$SOURCE")
+    if lsblk -s -nrpo PATH -- "$SOURCE" 2>/dev/null | grep -Fxq -- "$DISK"; then
+      fail "proteção: $DISK contém a mídia/sistema em execução ($mountpoint)"
+    fi
+  fi
+done
+
+# Não tentar desmontar à força: a presença de qualquer partição montada bloqueia a operação.
+MOUNTED=$(lsblk -nrpo MOUNTPOINT -- "$DISK" 2>/dev/null | awk 'NF { print; exit }')
+[ -z "$MOUNTED" ] || fail "proteção: o disco possui partição montada em $MOUNTED; desmonte-a antes"
+
 P=$DISK; case "$DISK" in *nvme*|*mmcblk*|*loop*) P="${DISK}p";; esac
 
 step "1/6 Particionando $DISK (modo: $MODE)"
-umount -l ${DISK}* 2>/dev/null; wipefs -af "$DISK" >/dev/null 2>&1; sgdisk -Z "$DISK" >/dev/null 2>&1
+wipefs -af -- "$DISK" >/dev/null 2>&1 || fail "wipefs"
+sgdisk -Z "$DISK" >/dev/null 2>&1 || fail "sgdisk -Z"
 case $MODE in
   both) sgdisk -n1:0:+1M -t1:ef02 -c1:bios -n2:0:+512M -t2:ef00 -c2:EFI -n3:0:0 -t3:8300 -c3:SAVANA "$DISK" >/dev/null || fail "sgdisk"
         EFI=${P}2; ROOT=${P}3;;
