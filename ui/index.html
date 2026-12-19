@@ -321,13 +321,13 @@ function openReal(p,n){const e=extOf(n);
 async function arqReal(b,arg,wn){
  const SY=await brSys(),H=SY.home,TR=SY.trash,map={h:H,w:H+'/Downloads',z:TR};
  const side=[[H,'Início','fol'],[H+'/Documentos','Documentos','doc'],[H+'/Imagens','Imagens','pho'],[H+'/Downloads','Downloads','fol'],[TR,'Lixeira','doc']];
- let cwd=map[arg]||(arg&&arg[0]==='/'?arg:H),sel=null,ren=null,items=[],dk=[];
+ let cwd=map[arg]||(arg&&arg[0]==='/'?arg:H),sel=null,ren=null,items=[],dk=[],clipboard=null,cut=false,searchTerm='';
  const inTr=()=>cwd===TR||cwd.startsWith(TR+'/');
- const ld=async()=>{const r=await br('fs/list'+qs({path:cwd}));items=r.items||[];if(r.err)toast('Arquivos',r.err.slice(0,80));
+ const ld=async()=>{const r=searchTerm?await br('fs/search'+qs({path:cwd,q:searchTerm,limit:200})):await br('fs/list'+qs({path:cwd}));items=(r.items||[]).map(x=>({...x,path:x.path||((cwd==='/'?'':cwd)+'/'+x.n)}));if(r.err)toast('Arquivos',r.err.slice(0,80));
   const d=await br('disks');dk=(d.blockdevices||[]).flatMap(x=>[x,...(x.children||[])]).filter(x=>x.type==='part'&&x.fstype&&!['swap','squashfs','iso9660'].includes(x.fstype)&&x.mountpoint!=='/'&&!String(x.mountpoint||'').startsWith('/cdrom'));draw()};
- const draw=()=>{b.innerHTML=`<div class="fin"><aside class="sb"><h6>Favoritos</h6>${side.map(s=>`<a data-c="${E(s[0])}" class="${s[0]===cwd?'on':''}">${S(P[s[2]])}${s[1]}</a>`).join('')}${dk.length?'<h6>Dispositivos</h6>':''}${dk.map(d=>`<a data-d="${E(d.path)}" data-m="${E(d.mountpoint||'')}">${S(P.fol)}${E(d.label||d.name)}</a>`).join('')}</aside><div class="lst"><div class="act"><button data-a="up">Acima</button><button data-a="nd">Nova pasta</button><button data-a="nf">Novo arquivo</button><button data-a="rn">Renomear</button><button data-a="rm">Excluir</button>${inTr()?'<button data-a="rs">Restaurar</button><button data-a="em">Esvaziar</button>':''}<span class="pth">${E(cwd.replace(H,'~'))}</span></div><div class="row h"><p>Nome</p><span>Modificado</span><span>Tamanho</span></div>${items.map(x=>`<div class="row ${x.n===sel?'on':''}" data-k="${E(x.n)}" data-d="${x.d?1:0}"><p>${S(P[x.d?'fol':'doc'],16)}${ren===x.n?`<input class="ri" value="${E(x.n)}">`:E(x.n)}</p><span>${fmt(x.m*1000)}</span><span>${x.d?'—':fsz(x.s)}</span></div>`).join('')||'<div class="emp">Pasta vazia</div>'}</div></div>`;
+ const draw=()=>{b.innerHTML=`<div class="fin"><aside class="sb"><h6>Favoritos</h6>${side.map(s=>`<a data-c="${E(s[0])}" class="${s[0]===cwd?'on':''}">${S(P[s[2]])}${s[1]}</a>`).join('')}${dk.length?'<h6>Dispositivos</h6>':''}${dk.map(d=>`<a data-d="${E(d.path)}" data-m="${E(d.mountpoint||'')}">${S(P.fol)}${E(d.label||d.name)}</a>`).join('')}</aside><div class="lst"><div class="act"><button data-a="up">Acima</button><button data-a="nd">Nova pasta</button><button data-a="nf">Novo arquivo</button><button data-a="rn">Renomear</button><button data-a="cp">Copiar</button><button data-a="ct">Recortar</button><button data-a="ps">Colar</button><button data-a="rm">Excluir</button><input class="fsearch" aria-label="Pesquisar nesta pasta" placeholder="Pesquisar" value="${E(searchTerm)}"><button data-a="sr">Buscar</button>${inTr()?'<button data-a="rs">Restaurar</button><button data-a="em">Esvaziar</button>':''}<span class="pth">${E(cwd.replace(H,'~'))}</span></div><div class="row h"><p>Nome</p><span>Modificado</span><span>Tamanho</span></div>${items.map(x=>`<div class="row ${x.n===sel?'on':''}" data-k="${E(x.n)}" data-p="${E(x.path)}" data-d="${x.d?1:0}"><p>${S(P[x.d?'fol':'doc'],16)}${ren===x.n?`<input class="ri" value="${E(x.n)}">`:E(x.n)}</p><span>${fmt(x.m*1000)}</span><span>${x.d?'—':fsz(x.s)}</span></div>`).join('')||'<div class="emp">Pasta vazia</div>'}</div></div>`;
   const i=b.querySelector('.ri');if(i){i.focus();i.select()}};
- const full=n=>(cwd==='/'?'':cwd)+'/'+n;
+ const full=n=>items.find(x=>x.n===n)?.path||((cwd==='/'?'':cwd)+'/'+n);
  const commit=async v=>{if(ren===null)return;const o=ren;ren=null;v=v.trim();if(v&&v!==o){const r=await br('fs/rename',{from:full(o),to:full(v)});if(r.err)toast('Arquivos',r.err);sel=v}await ld()};
  b.onclick=async e=>{if(e.target.closest('.ri'))return;const c=e.target.closest('[data-c]'),a=e.target.closest('[data-a]'),d=e.target.closest('[data-d]'),rw=e.target.closest('[data-k]');
   if(c&&c.dataset.c){cwd=c.dataset.c;sel=null;ren=null;await ld()}
@@ -335,15 +335,20 @@ async function arqReal(b,arg,wn){
    if(x==='up'){cwd=dirn(cwd);sel=null;await ld()}
    else if(x==='nd'||x==='nf'){const r=await br(x==='nd'?'fs/mkdir':'fs/touch',{dir:cwd,name:x==='nd'?'Nova pasta':'Sem título.txt'});if(r.path){sel=r.path.split('/').pop();ren=sel}await ld()}
    else if(x==='rn'&&sel){ren=sel;draw()}
+   else if(x==='cp'&&sel){clipboard=full(sel);cut=false;toast('Arquivos','Item copiado. Use Colar no destino.')}
+   else if(x==='ct'&&sel){clipboard=full(sel);cut=true;toast('Arquivos','Item preparado para mover. Use Colar no destino.')}
+   else if(x==='ps'&&clipboard){const r=await br(cut?'fs/move':'fs/copy',{from:clipboard,dir:cwd});if(r.err)toast('Arquivos',r.err);else{toast('Arquivos',cut?'Item movido':'Cópia criada');clipboard=null;cut=false}await ld()}
+   else if(x==='sr'){searchTerm=b.querySelector('.fsearch')?.value.trim()||'';await ld()}
    else if(x==='rm'&&sel){const r=await br(inTr()?'fs/delete':'fs/trash',{path:full(sel)});toast(inTr()?'Arquivos':'Lixeira',r.err||(inTr()?'Excluído permanentemente':'Item movido para a lixeira'));sel=null;await ld()}
    else if(x==='rs'&&sel){const r=await br('fs/restore',{name:sel});toast('Arquivos',r.err||'Item restaurado');sel=null;await ld()}
    else if(x==='em'){await br('fs/empty',{});toast('Lixeira','Lixeira esvaziada');sel=null;await ld()}}
   else if(d&&d.dataset.m!==undefined&&d.tagName==='A'){let mp=d.dataset.m;if(!mp){const r=await br('mount',{dev:d.dataset.d});if(r.err){toast('Dispositivos',r.err.slice(0,90));return}mp=r.mp}cwd=mp;sel=null;await ld()}
   else if(rw){sel=rw.dataset.k;b.querySelectorAll('.row[data-k]').forEach(n=>n.classList.toggle('on',n.dataset.k===sel))}};
- b.ondblclick=e=>{const rw=e.target.closest('.row[data-k]');if(!rw||e.target.closest('.ri'))return;const n=rw.dataset.k;if(rw.dataset.d==='1'){cwd=full(n);sel=null;ld()}else openReal(full(n),n)};
+ b.ondblclick=e=>{const rw=e.target.closest('.row[data-k]');if(!rw||e.target.closest('.ri'))return;const n=rw.dataset.k,p=rw.dataset.p||full(n);if(rw.dataset.d==='1'){cwd=p;searchTerm='';sel=null;ld()}else openReal(p,n)};
  b.onkeydown=e=>{if(!e.target.classList.contains('ri'))return;if(e.key==='Enter')commit(e.target.value);if(e.key==='Escape'){ren=null;draw()}};
  b.addEventListener('focusout',e=>{if(e.target.classList&&e.target.classList.contains('ri'))commit(e.target.value)});
- wn._o=k=>{cwd=map[k]||k;sel=null;ren=null;ld()};
+ const fs=b.querySelector('.fsearch');if(fs)fs.onkeydown=e=>{if(e.key==='Enter'){searchTerm=fs.value.trim();ld()}};
+ wn._o=k=>{cwd=map[k]||k;sel=null;ren=null;searchTerm='';ld()};
  await ld()}
 
 async function notReal(b,arg,wn){
