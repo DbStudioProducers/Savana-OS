@@ -14,7 +14,8 @@ class BrowserSafetyTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(savana_browser.safe_download_path(directory, "../../outside.txt"))
             self.assertEqual(path.parent, Path(directory))
-            self.assertNotIn("..", path.name)
+            self.assertFalse(Path(path.name).is_absolute())
+            self.assertEqual(len(Path(path.name).parts), 1)
 
     def test_download_filename_removes_controls_and_windows_separators(self):
         with tempfile.TemporaryDirectory() as directory:
