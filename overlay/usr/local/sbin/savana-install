@@ -44,6 +44,20 @@ REMOVABLE=$(lsblk -dnro RM -- "$DISK" 2>/dev/null | tr -d "[:space:]")
 # Não tentar desmontar à força: a presença de qualquer partição montada bloqueia a operação.
 MOUNTED=$(lsblk -nrpo MOUNTPOINT -- "$DISK" 2>/dev/null | awk 'NF { print; exit }')
 [ -z "$MOUNTED" ] || fail "proteção: o disco possui partição montada em $MOUNTED; desmonte-a antes"
+while IFS= read -r PART; do
+  [ -n "$PART" ] || continue
+  if swapon --show=NAME --noheadings --raw 2>/dev/null | grep -Fxq -- "$PART"; then
+    fail "proteção: partição em uso como swap: $PART"
+  fi
+done < <(lsblk -nrpo PATH -- "$DISK" 2>/dev/null)
+
+# Confirmação destrutiva: o usuário precisa digitar o caminho exato do disco.
+[ -r /dev/tty ] && [ -w /dev/tty ] || fail "instalação cancelada: confirmação interativa obrigatória"
+echo "DISCO DE DESTINO — TODOS OS DADOS SERÃO APAGADOS:"
+lsblk -dn -o PATH,SIZE,MODEL,SERIAL,TRAN,RM -- "$DISK"
+echo "Para autorizar, digite exatamente: APAGAR $DISK"
+read -r -p "> " CONFIRMATION < /dev/tty
+[ "$CONFIRMATION" = "APAGAR $DISK" ] || fail "confirmação não corresponde; nenhuma partição foi alterada"
 
 P=$DISK; case "$DISK" in *nvme*|*mmcblk*|*loop*) P="${DISK}p";; esac
 
