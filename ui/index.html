@@ -858,6 +858,8 @@ const A={
   b.onchange=e=>{if(e.target.type==='file'){[...e.target.files].forEach(f=>PH.push({u:URL.createObjectURL(f)}));toast('Fotos',e.target.files.length+' foto(s) importada(s)');R()}};R()}},
  sob:{t:'Sobre este Savana',n:'Sobre',g:'set',c:'#70757E,#474B53',w:480,h:250,x:340,y:120,init(b){
   b.innerHTML=`<div class="ab"><div class="mk">${mark}</div><div><h1>Savana Lion</h1><div style="color:var(--ink2)">Versão 1.0 (conceito)</div><dl><dt>Chip</dt><dd>Savana Silício S1</dd><dt>Memória</dt><dd>16 GB</dd><dt>Armazenamento</dt><dd>Savana HD</dd></dl></div></div>`}}
+
+};
 A.dev={t:'Gerenciador de Dispositivos',n:'Dispositivos',g:'set',c:'#3985C8,#194D83',w:720,h:500,x:90,y:45,init(b){
  const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const row=(title,items)=>'<h3 style="margin:14px 0 6px">'+title+'</h3><div class="dvlist">'+(items.length?items.map(x=>'<div class="dvrow">'+esc(x)+'</div>').join(''):'<div class="dvrow mt">Nenhum dispositivo listado</div>')+'</div>';
@@ -888,7 +890,6 @@ A.task={t:'Gerenciador de Tarefas',n:'Gerenciador de Tarefas',g:'set',c:'#478C70
  const load=async()=>{const x=await br('processes');if(x.err){b.textContent=x.err;return}const p=x.processes||[];b.innerHTML='<div class="act"><b>Processos em execução ('+p.length+')</b><button data-a="refresh">Atualizar</button></div><div style="overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr><th>Nome</th><th>PID</th><th>CPU %</th><th>Memória %</th><th>Estado</th><th>Tempo</th><th></th></tr></thead><tbody>'+p.map(v=>'<tr><td>'+esc(v.name)+'</td><td>'+v.pid+'</td><td>'+esc(v.cpu)+'</td><td>'+esc(v.mem)+'</td><td>'+esc(v.state)+'</td><td>'+esc(v.elapsed)+'</td><td><button data-kill="'+v.pid+'">Encerrar</button></td></tr>').join('')+'</tbody></table></div><p class="mt">Exibindo até 200 processos. Encerrar um processo pode causar perda de trabalho não salvo; processos protegidos não podem ser encerrados.</p>'};
  b.onclick=async e=>{if(e.target.closest('[data-a=refresh]'))load();const k=e.target.closest('[data-kill]');if(k&&confirm('Deseja encerrar o processo PID '+k.dataset.kill+'?')){const r=await br('process/kill',{pid:+k.dataset.kill});if(r.err)toast('Gerenciador de Tarefas',r.err);load()}};load();
 }};
-};
 const APPS=['arq','nav','pho','ctt','cal','not','lem','calc','term','set','dev','ctrl','task'];
 // janelas
 let z=10,FW=null;const open={};
