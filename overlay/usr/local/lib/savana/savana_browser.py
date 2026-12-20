@@ -22,11 +22,23 @@ def safe_download_path(directory, suggested_name):
 def navigation_action(uri):
     """Classify a navigation URI as web, external-handler, or blocked."""
     try:
-        parsed = urlsplit(str(uri or ""))
+        raw = str(uri or "")
+        if not raw or raw != raw.strip() or any(ord(char) < 0x20 or ord(char) == 0x7f for char in raw):
+            return "blocked"
+        if "\\" in raw:
+            return "blocked"
+        parsed = urlsplit(raw)
         scheme = parsed.scheme.lower()
         if scheme in ("http", "https") and parsed.hostname:
+            if parsed.username is not None or parsed.password is not None:
+                return "blocked"
+            if any(char.isspace() for char in parsed.hostname):
+                return "blocked"
+            port = parsed.port  # Access validates malformed and out-of-range ports.
+            if port is not None and not 1 <= port <= 65535:
+                return "blocked"
             return "web"
-        if scheme in ("mailto", "tel"):
+        if scheme in ("mailto", "tel") and parsed.path:
             return "external"
     except (TypeError, ValueError):
         pass
