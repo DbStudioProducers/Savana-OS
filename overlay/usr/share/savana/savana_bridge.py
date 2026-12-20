@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Savana Lion - ponte entre a interface web e o sistema operacional (servidor local, só 127.0.0.1)."""
-import json, mimetypes, os, re, shutil, subprocess, time, urllib.parse
+import json, mimetypes, os, re, shutil, subprocess, tempfile, time, urllib.parse, uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HOME = os.path.expanduser('~')
