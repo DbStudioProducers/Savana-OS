@@ -419,7 +419,7 @@ const npost=m=>{try{window.webkit.messageHandlers.savana.postMessage(JSON.string
 function navReal(b,arg,wn){
  const T=[],mk=u=>({id:++NID,u,t:'',nat:false,bk:false,fw:false,h:[u],i:0});let c=0,last='',dlOpen=false;
  const isX=u=>/^https?:\/\//i.test(u);T.push(mk('savana://inicio'));
- b.innerHTML=`<div class="nv"><div class="tabs"></div><div class="tool"><button data-a="bk" aria-label="Voltar">${S('<path d="M15 5l-7 7 7 7"/>')}</button><button data-a="fw" aria-label="Avançar">${S('<path d="M9 5l7 7-7 7"/>')}</button><button data-a="rl" aria-label="Recarregar">${S('<path d="M19 12a7 7 0 1 1-2.2-5.1M19 4v4h-4"/>')}</button><form class="af"><input class="ad" spellcheck="false" placeholder="Buscar ou digitar endereço"></form><button data-a="st" aria-label="Favoritar">${S('<path d="M12 4l2.4 5 5.4.7-4 3.8 1 5.4L12 16.2 7.2 18.9l1-5.4-4-3.8 5.4-.7z"/>')}</button><button data-a="hi" aria-label="Histórico">${S('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>')}</button><button data-a="dl" aria-label="Downloads">Downloads</button></div><div class="bms"></div><div class="pg"></div></div>`;
+ b.innerHTML=`<div class="nv"><div class="tabs"></div><div class="tool"><button data-a="bk" aria-label="Voltar">${S('<path d="M15 5l-7 7 7 7"/>')}</button><button data-a="fw" aria-label="Avançar">${S('<path d="M9 5l7 7-7 7"/>')}</button><button data-a="rl" aria-label="Recarregar">${S('<path d="M19 12a7 7 0 1 1-2.2-5.1M19 4v4h-4"/>')}</button><form class="af"><input class="ad" spellcheck="false" placeholder="Buscar ou digitar endereço"></form><button data-a="st" aria-label="Favoritar">${S('<path d="M12 4l2.4 5 5.4.7-4 3.8 1 5.4L12 16.2 7.2 18.9l1-5.4-4-3.8 5.4-.7z"/>')}</button><button data-a="bm" aria-label="Favoritos">Favoritos</button><button data-a="hi" aria-label="Histórico">${S('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>')}</button><button data-a="dl" aria-label="Downloads">Downloads</button></div><div class="bms"></div><div class="pg"></div></div>`;
  const q=s=>b.querySelector(s);
  const D=()=>{const t=T[c];let p=t.nat?{t:t.t||t.u,h:''}:page(t.u);if(!t.nat)t.t=p.t;
   q('.tabs').innerHTML=T.map((x,i)=>`<div class="tab ${i===c?'on':''}" data-t="${i}"><span>${E(x.t||x.u||'Nova aba')}</span><i data-x="${i}">×</i></div>`).join('')+`<button data-a="nt" aria-label="Nova aba">+</button>`;
@@ -446,6 +446,7 @@ function navReal(b,arg,wn){
  b.onclick=e=>{const a=e.target.closest('[data-a]'),g=e.target.closest('[data-go]'),hg=e.target.closest('[data-hgo]'),x=e.target.closest('[data-x]'),tb=e.target.closest('[data-t]'),t=T[c];
   const od=e.target.closest('[data-open-download]');
   if(od){npost({a:'download.open',path:od.dataset.openDownload});return}
+  const rb=e.target.closest('[data-rmbm]');if(rb){ST.bm.splice(+rb.dataset.rmbm,1);save();q('.pg').innerHTML='<div class="stg"><h3>Favoritos</h3>'+ST.bm.map((x,i)=>'<div class="wide" style="display:flex;gap:8px;align-items:center;justify-content:space-between"><button data-hgo="'+E(x.u)+'" style="flex:1;text-align:left">'+E(x.t||x.u)+'<small style="display:block">'+E(x.u)+'</small></button><button data-rmbm="'+i+'">Remover</button></div>').join('')+'</div>';return}
   if(hg){go(hg.dataset.hgo);return}
   if(g){e.preventDefault();go(g.dataset.go);return}
   if(x){const i=+x.dataset.x;if(T[i].nat)npost({a:'nav.close',id:T[i].id});T.splice(i,1);if(!T.length)T.push(mk('savana://inicio'));c=Math.min(c>i?c-1:c,T.length-1);D();return}
@@ -454,6 +455,7 @@ function navReal(b,arg,wn){
    if(k==='bk'){if(t.nat){if(t.bk)npost({a:'nav.back',id:t.id});else{npost({a:'nav.close',id:t.id});t.nat=false;t.id=++NID;t.u='savana://inicio';D()}}else if(t.i>0){t.i--;t.u=t.h[t.i];D()}}
    else if(k==='fw'){if(t.nat){if(t.fw)npost({a:'nav.fwd',id:t.id})}else if(t.i<t.h.length-1){t.i++;t.u=t.h[t.i];D()}}
    else if(k==='rl'){if(t.nat)npost({a:'nav.reload',id:t.id});else D()}
+   else if(k==='bm'){dlOpen=false;q('.pg').innerHTML='<div class="stg"><h3>Favoritos</h3><p class="mt">Seus endereços salvos neste dispositivo.</p>'+ST.bm.map((x,i)=>'<div class="wide" style="display:flex;gap:8px;align-items:center;justify-content:space-between"><button data-hgo="'+E(x.u)+'" style="flex:1;text-align:left">'+E(x.t||x.u)+'<small style="display:block">'+E(x.u)+'</small></button><button data-rmbm="'+i+'" aria-label="Remover favorito">Remover</button></div>').join('')+'</div>'}
    else if(k==='hi'){dlOpen=false;q('.pg').innerHTML='<div class="stg"><h3>Histórico de navegação</h3><button data-a="clear-history">Limpar histórico</button>'+ST.hist.slice(0,40).map(x=>'<button class="wide" data-hgo="'+E(x.u)+'">'+E(x.t||x.u)+'<small style="display:block">'+E(new Date(x.at).toLocaleString('pt-BR'))+'</small></button>').join('')+'</div>'}
    else if(k==='clear-history'){ST.hist=[];save();q('.pg').innerHTML='<div class="stg"><h3>Histórico de navegação</h3><p class="mt">Histórico limpo.</p></div>'}
    else if(k==='dl')drawDownloads()
