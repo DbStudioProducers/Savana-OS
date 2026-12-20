@@ -65,22 +65,23 @@ def unique_download_name(name):
 
 
 def download_started(context, download):
-    state = {'failed': False, 'name': 'download'}
+    state = {'id': secrets.token_hex(8), 'failed': False, 'name': 'download', 'path': ''}
 
     def choose_destination(item, suggested):
         destination = unique_download_name(suggested)
         state['name'] = os.path.basename(destination)
+        state['path'] = destination
         item.set_destination(Gio.File.new_for_path(destination).get_uri())
-        send({'k': 'download', 'state': 'started', 'name': state['name']})
+        send({'k': 'download', 'id': state['id'], 'state': 'started', 'name': state['name'], 'path': state['path']})
         return True
 
     def failed(item, error):
         state['failed'] = True
-        send({'k': 'download', 'state': 'failed', 'message': str(error)})
+        send({'k': 'download', 'id': state['id'], 'state': 'failed', 'name': state['name'], 'path': state['path'], 'message': str(error)})
 
     def finished(item):
         if not state['failed']:
-            send({'k': 'download', 'state': 'finished', 'name': state['name']})
+            send({'k': 'download', 'id': state['id'], 'state': 'finished', 'name': state['name'], 'path': state['path']})
 
     download.connect('decide-destination', choose_destination)
     download.connect('failed', failed)
@@ -219,6 +220,21 @@ def on_msg(m, val):
         ov.remove(v)
         v.destroy()
         views.pop(vid, None)
+    elif a == 'download.open':
+        path = os.path.realpath(str(d.get('path', '')))
+        root = os.path.realpath(DOWNLOAD_DIR)
+        try:
+            if os.path.commonpath([root, path]) == root and path != root and os.path.isfile(path):
+                Gio.AppInfo.launch_default_for_uri(Gio.File.new_for_path(path).get_uri(), None)
+            else:
+                send({'k': 'browser-warning', 'message': 'Arquivo fora da pasta Downloads ou inexistente.'})
+        except Exception as error:
+            send({'k': 'browser-warning', 'message': 'Não foi possível abrir o download: %s' % error})
+    elif a == 'download.folder':
+        try:
+            Gio.AppInfo.launch_default_for_uri(Gio.File.new_for_path(DOWNLOAD_DIR).get_uri(), None)
+        except Exception as error:
+            send({'k': 'browser-warning', 'message': 'Não foi possível abrir Downloads: %s' % error})
     elif a == 'nav.show':
         for k, w in views.items():
             if k == vid and d.get('v'):
