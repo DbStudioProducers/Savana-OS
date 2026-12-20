@@ -887,7 +887,7 @@ A.ctrl={t:'Painel de Controle',n:'Painel de Controle',g:'set',c:'#6A7D96,#34445C
   if(el&&selectedNetwork){
    const open=!selectedNetwork.security||['--','OPEN','NONE'].includes(String(selectedNetwork.security).toUpperCase());
    el.innerHTML='<p><b>'+esc(selectedNetwork.ssid)+'</b> · '+esc(selectedNetwork.security||'Aberta')+'</p>'+
-    (open?'':'<label>Senha Wi-Fi <input id="wifi-password" type="password" autocomplete="off" maxlength="63"></label>')+
+    (open?'':'<label>Senha Wi-Fi <input id="wifi-password" type="password" autocomplete="off" maxlength="64"></label>')+
     '<button data-a="connect">Conectar</button><button data-a="scan">Cancelar</button>';
   }
   return;
