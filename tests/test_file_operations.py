@@ -73,7 +73,7 @@ class FileOperationsTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 bridge.restore("../../outside")
             with self.assertRaises(ValueError):
-                bridge.restore("..\\\\outside")
+                bridge.restore("..\\outside")
             self.assertFalse((self.root / "outside").exists())
         finally:
             bridge.TRASH, bridge.HOME = old_trash, old_home
