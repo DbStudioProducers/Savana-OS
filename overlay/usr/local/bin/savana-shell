@@ -213,4 +213,15 @@ if TEST_NAV:   # autoteste: abre uma página real numa WebView nativa e registra
 win.show_all()
 for w in views.values():
     w.hide()
+
+
+def restore_saved_display():
+    profile = B.savana_display.load_display_profile()
+    if profile:
+        # Se o monitor ainda não estiver conectado, display_apply falha sem alterar o modo atual.
+        B.savana_display.display_apply(**profile)
+    return False
+
+
+GLib.timeout_add_seconds(2, restore_saved_display)
 Gtk.main()
