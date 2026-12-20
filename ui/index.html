@@ -250,7 +250,7 @@ const now=Date.now();
 ST.fs=ST.fs||{r:{n:'Savana HD',t:'d',p:null,m:now},h:{n:'Início',t:'d',p:'r',m:now},d:{n:'Documentos',t:'d',p:'h',m:now},i:{n:'Imagens',t:'d',p:'h',m:now},w:{n:'Downloads',t:'d',p:'h',m:now},n1:{n:'Nota rápida.txt',t:'f',p:'d',c:'Bem-vindo ao Savana Lion.\n\nEste texto é salvo automaticamente.',m:now},n2:{n:'Proposta de marca.txt',t:'f',p:'d',c:'Identidade: sol sobre o horizonte.',m:now}};
 ST.th=ST.th||'auto';ST.nm=ST.nm||'Visitante';ST.br=ST.br||100;ST.vol=ST.vol??60;ST.wifi=ST.wifi!==false;ST.dnd=!!ST.dnd;
 ST.bm=ST.bm||[{u:'savana://leao',t:'Leão'},{u:'savana://sistema',t:'Savana Lion'}];
-ST.hist=Array.isArray(ST.hist)?ST.hist:[];ST.dl=Array.isArray(ST.dl)?ST.dl:[];
+ST.hist=Array.isArray(ST.hist)?ST.hist:[];ST.dl=Array.isArray(ST.dl)?ST.dl:[];ST.dl.forEach(x=>{if(['started','progress'].includes(x.state))x.state='interrupted'});
 if(!ST.v){ST.v=2;if(ST.fs.h&&!ST.fs.u){ST.fs.u={n:'Users',t:'d',p:'r',m:now};ST.fs.h.p='u';ST.fs.h.n=ST.nm}
  if(ST.fs.d)ST.fs[uid()]={n:'ola.bat',t:'f',p:'d',c:'@echo off\necho Olá, %USERNAME%!\nset /p NOME=Qual é o seu nome?\nif "%NOME%"=="" (\n  echo Nome vazio.\n) else (\n  echo Prazer, %NOME%!\n)\nfor /l %%i in (1,1,3) do echo Contagem %%i\npause\n',m:now}}
 if(!ST.fs.z)ST.fs.z={n:'$Recycle.Bin',t:'d',p:'r',m:now};
@@ -408,11 +408,12 @@ window.savanaEvt=e=>{
  else if(e.k==='download'){
   let item=ST.dl.find(x=>x.id===e.id);
   if(!item){item={id:e.id||('dl-'+Date.now()),name:e.name||'download',path:e.path||'',state:e.state,at:Date.now()};ST.dl.unshift(item)}
-  else{item.state=e.state;if(e.name)item.name=e.name;if(e.path)item.path=e.path;if(e.state==='finished')item.completedAt=Date.now();if(e.message)item.message=e.message}
+  else{item.state=e.state;if(e.name)item.name=e.name;if(e.path)item.path=e.path;if(Number.isFinite(e.progress))item.progress=e.progress;if(e.state==='finished'){item.completedAt=Date.now();item.progress=100}if(e.message)item.message=e.message}
+  if(Number.isFinite(e.progress))item.progress=e.progress;
   ST.dl=ST.dl.slice(0,100);save();NAVS.forEach(f=>f(e));
   if(e.state==='finished')toast('Downloads','Download concluído: '+(e.name||'arquivo'));
   else if(e.state==='failed')toast('Downloads','Falha no download: '+(e.message||''));
-  else toast('Downloads','Baixando: '+(e.name||'arquivo'));
+  else if(e.state==='started')toast('Downloads','Baixando: '+(e.name||'arquivo'));
  }else if(e.k==='browser-warning')toast('Navegador',e.message||'A navegação foi bloqueada.');
 };
 const npost=m=>{try{window.webkit.messageHandlers.savana.postMessage(JSON.stringify(m))}catch(_){}};
@@ -428,7 +429,7 @@ function navReal(b,arg,wn){
   q('.bms').innerHTML=ST.bm.map(x=>`<a data-go="${E(x.u)}">${E(x.t)}</a>`).join('');q('.pg').innerHTML=p.h;dlOpen=false;last='';sy()};
  const drawDownloads=()=>{
   dlOpen=true;
-  const rows=ST.dl.map(item=>'<div class="wide" style="display:flex;align-items:center;gap:8px;justify-content:space-between"><span><b>'+E(item.name)+'</b><small style="display:block">'+E(item.state==='finished'?'Concluído':item.state==='failed'?'Falhou':'Baixando')+' · '+E(new Date(item.at).toLocaleString('pt-BR'))+'</small></span>'+(item.path&&item.state==='finished'?'<button data-open-download="'+E(item.path)+'">Abrir</button>':'')+'</div>').join('');
+  const rows=ST.dl.map(item=>{const label=item.state==='finished'?'Concluído':item.state==='failed'?'Falhou':item.state==='interrupted'?'Interrompido':('Baixando'+(Number.isFinite(item.progress)?' · '+item.progress+'%':''));return '<div class="wide" style="display:flex;align-items:center;gap:8px;justify-content:space-between"><span><b>'+E(item.name)+'</b><small style="display:block">'+E(label)+' · '+E(new Date(item.at).toLocaleString('pt-BR'))+'</small></span>'+(item.path&&item.state==='finished'?'<button data-open-download="'+E(item.path)+'">Abrir</button>':'')+'</div>'}).join('');
   q('.pg').innerHTML='<div class="stg"><h3>Downloads</h3><button data-a="dl-folder">Abrir pasta Downloads</button><button data-a="clear-dl">Limpar histórico</button>'+(rows||'<p class="mt">Nenhum download registrado.</p>')+'</div>';
  };
  const remember=u=>{if(!isX(u))return;ST.hist=ST.hist.filter(x=>x.u!==u);ST.hist.unshift({u,t:u,at:Date.now()});ST.hist=ST.hist.slice(0,300);save()};
