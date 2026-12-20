@@ -65,7 +65,7 @@ def unique_download_name(name):
 
 
 def download_started(context, download):
-    state = {'id': secrets.token_hex(8), 'failed': False, 'name': 'download', 'path': ''}
+    state = {'id': secrets.token_hex(8), 'failed': False, 'name': 'download', 'path': '', 'last_progress': -1}
 
     def choose_destination(item, suggested):
         destination = unique_download_name(suggested)
@@ -80,8 +80,10 @@ def download_started(context, download):
             return
         try:
             percent = max(0, min(100, int(item.get_estimated_progress() * 100)))
-            send({'k': 'download', 'id': state['id'], 'state': 'progress',
-                  'name': state['name'], 'path': state['path'], 'progress': percent})
+            if percent != state['last_progress']:
+                state['last_progress'] = percent
+                send({'k': 'download', 'id': state['id'], 'state': 'progress',
+                      'name': state['name'], 'path': state['path'], 'progress': percent})
         except Exception:  # noqa
             pass
 
