@@ -1,10 +1,10 @@
 #!/bin/bash
 # Savana Lion - instalador. Apaga o disco indicado, copia o sistema em execução e instala o GRUB.
-# Por padrão o disco fica inicializável em computadores BIOS (legado) E UEFI (modo "portátil"), o que serve
-# para pendrive ou HD externo. Secure Boot precisa estar desativado.
+# Padrão: GPT com EFI de 512 MiB e raiz ext4 (UEFI). BIOS/UEFI híbrido é opcional.
+# Secure Boot precisa estar desativado.
 # Uso: SAVANA_PASS=senha savana-install --disk /dev/sdX --user nome --host maquina [--src /] [--both|--bios|--uefi]
 set -uo pipefail
-SRC=/; DISK=; USERN=savana; HOSTN=savana-lion; MODE=both
+SRC=/; DISK=; USERN=savana; HOSTN=savana-lion; MODE=uefi
 while [ $# -gt 0 ]; do case "$1" in
   --disk) DISK=$2; shift 2;; --user) USERN=$2; shift 2;; --host) HOSTN=$2; shift 2;; --src) SRC=$2; shift 2;;
   --both) MODE=both; shift;; --bios) MODE=bios; shift;; --uefi) MODE=uefi; shift;; *) echo "opção desconhecida: $1"; exit 2;; esac; done
