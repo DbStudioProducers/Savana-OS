@@ -175,10 +175,10 @@ def mkview(vid, url):
                 dialog.add_filter(file_filter)
             response = dialog.run()
             if response == Gtk.ResponseType.ACCEPT:
-                selected = dialog.get_files() if request.get_select_multiple() else [dialog.get_file()]
-                uris = [item.get_uri() for item in selected if item is not None]
-                if uris:
-                    request.select_files(uris)
+                selected = dialog.get_filenames() if request.get_select_multiple() else [dialog.get_filename()]
+                paths = [item for item in selected if item]
+                if paths:
+                    request.select_files(paths)
                 else:
                     request.cancel()
             else:
