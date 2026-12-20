@@ -164,6 +164,7 @@ def mkview(vid, url):
             'Selecionar arquivo para enviar', win, Gtk.FileChooserAction.OPEN,
             'Selecionar', 'Cancelar'
         )
+        dialog.set_modal(True)
         dialog.set_select_multiple(bool(request.get_select_multiple()))
         try:
             mime_types = request.get_mime_types() or []
