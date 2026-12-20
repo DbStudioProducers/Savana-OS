@@ -13,6 +13,7 @@ T=/mnt/savana-target
 step(){ echo "@@STEP $1"; echo ">> $1"; }
 fail(){ echo "ERRO: $1"; echo "@@FAIL $1"; cleanup; exit 1; }
 cleanup(){ for m in run sys proc dev/pts dev boot/efi ""; do umount -l "$T/$m" 2>/dev/null; done; }
+[ "$EUID" -eq 0 ] || fail "execute o instalador como root"
 [ -b "$DISK" ] || fail "disco inválido: $DISK"
 [ -n "$PASS" ] || fail "senha vazia"
 [[ "$USERN" =~ ^[a-z_][a-z0-9_-]{0,30}$ ]] || fail "nome de usuário inválido"
@@ -24,7 +25,7 @@ DISK=$(readlink -f -- "$DISK") || fail "não foi possível resolver o disco"
 
 # Nunca apagar o dispositivo que contém a sessão live ou o sistema em execução.
 # A cadeia de ancestrais também cobre fontes LVM/device-mapper.
-for mountpoint in / /cdrom /run/live/medium; do
+for mountpoint in / /cdrom /run/live/medium "$SRC"; do
   SOURCE=$(findmnt -nro SOURCE --target "$mountpoint" 2>/dev/null || true)
   SOURCE=${SOURCE%%[*}
   if [ -n "$SOURCE" ] && [ -b "$SOURCE" ]; then
@@ -34,6 +35,11 @@ for mountpoint in / /cdrom /run/live/medium; do
     fi
   fi
 done
+
+# Não permitir discos removíveis como destino: o pendrive live deve permanecer intacto.
+REMOVABLE=$(lsblk -dnro RM -- "$DISK" 2>/dev/null | tr -d "[:space:]")
+[ "$REMOVABLE" = "0" ] || fail "proteção: destino removível ou não identificado; selecione o HD interno de destino"
+[ "$(blockdev --getro "$DISK" 2>/dev/null)" = "0" ] || fail "disco somente leitura ou não identificado"
 
 # Não tentar desmontar à força: a presença de qualquer partição montada bloqueia a operação.
 MOUNTED=$(lsblk -nrpo MOUNTPOINT -- "$DISK" 2>/dev/null | awk 'NF { print; exit }')
