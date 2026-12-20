@@ -28,6 +28,26 @@ class InstallerSafetyTests(unittest.TestCase):
         self.assertIn('-n1:0:+512M -t1:ef00', SOURCE)
         self.assertIn('-n2:0:0 -t2:8300', SOURCE)
 
+    def test_rejects_missing_cli_values_and_supports_help(self):
+        self.assertIn('need_value(){ [ "$#" -ge 2 ]', SOURCE)
+        self.assertIn('need_value "$1" "${2-}"', SOURCE)
+        self.assertIn('--help)', SOURCE)
+
+    def test_canonicalizes_disk_and_source_before_destructive_work(self):
+        disk = SOURCE.index('DISK=$(readlink -f -- "$DISK")')
+        source = SOURCE.index('SRC=$(readlink -f -- "$SRC")')
+        confirmation = SOURCE.index('read -r -p "> " CONFIRMATION < /dev/tty')
+        wipe = SOURCE.index('wipefs -af -- "$DISK"')
+        self.assertLess(disk, confirmation)
+        self.assertLess(source, confirmation)
+        self.assertLess(confirmation, wipe)
+        self.assertIn('case "$DISK" in /dev/*)', SOURCE)
+
+    def test_checks_all_mountpoints_and_canonical_swap_devices(self):
+        self.assertIn('lsblk -nrpo MOUNTPOINTS', SOURCE)
+        self.assertIn('PART_REAL=$(readlink -f -- "$PART"', SOURCE)
+        self.assertIn('SWAP_REAL=$(readlink -f -- "$SWAP"', SOURCE)
+
 
 if __name__ == "__main__":
     unittest.main()
