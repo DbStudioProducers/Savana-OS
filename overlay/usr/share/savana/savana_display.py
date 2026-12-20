@@ -220,3 +220,14 @@ def load_display_profile(path=None):
         return {"output": output, "size": size, "refresh": round(rate, 3)}
     except (OSError, ValueError, TypeError, AttributeError):
         return None
+
+
+def restore_display_profile(path=None, env=None, which=None, runner=None):
+    """Apply a saved mode only when the connected monitor still advertises it."""
+    profile = load_display_profile(path)
+    if profile is None:
+        return {"ok": False, "skipped": True, "err": "Nenhuma preferência de tela válida foi salva."}
+    return display_apply(
+        profile["output"], profile["size"], profile["refresh"],
+        env=env, which=which, runner=runner
+    )
