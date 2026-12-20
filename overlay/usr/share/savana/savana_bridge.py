@@ -563,9 +563,13 @@ class H(BaseHTTPRequestHandler):
                 restore(body['name'])
                 return self._json({'ok': True})
             if r == 'fs/empty':
+                if body.get('confirm') is not True:
+                    return self._json({'err': 'Confirmação explícita necessária para esvaziar a lixeira.'}, 400)
                 empty_trash()
                 return self._json({'ok': True})
             if r == 'fs/delete':
+                if body.get('confirm') is not True:
+                    return self._json({'err': 'Confirmação explícita necessária para excluir permanentemente.'}, 400)
                 delete(body['path'])
                 return self._json({'ok': True})
             if r == 'exec':
