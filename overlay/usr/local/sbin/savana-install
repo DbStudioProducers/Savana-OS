@@ -41,6 +41,24 @@ SRC=$(readlink -f -- "$SRC") || fail "não foi possível resolver a origem do si
 [[ "$USERN" =~ ^[a-z_][a-z0-9_-]{0,30}$ ]] || fail "nome de usuário inválido"
 [[ "$HOSTN" =~ ^[a-zA-Z0-9-]{1,30}$ ]] || fail "nome de computador inválido"
 
+# Pré-verificação: nenhuma dependência ou kernel pode ser descoberta somente após apagar o destino.
+require_command(){ command -v "$1" >/dev/null 2>&1 || fail "dependência ausente antes da instalação: $1"; }
+for tool in lsblk readlink findmnt blockdev swapon wipefs sgdisk partprobe udevadm \
+  mkfs.ext4 mount umount rsync chroot blkid usermod groupmod chpasswd \
+  systemd-machine-id-setup update-initramfs grub-install update-grub \
+  awk grep sed sort tail cp mkdir sync; do
+  require_command "$tool"
+done
+[ -d "$SRC/lib/modules" ] || fail "a origem não contém /lib/modules"
+KVER=$(printf '%s\\n' "$SRC"/lib/modules/* | sed -n 's#.*/##p' | sort -V | tail -1)
+[ -n "$KVER" ] && [ -d "$SRC/lib/modules/$KVER" ] || fail "nenhuma versão de kernel encontrada em $SRC/lib/modules"
+KERNEL_SOURCE=
+for candidate in "$SRC/boot/vmlinuz-$KVER" "$SRC/boot/vmlinuz" /cdrom/casper/vmlinuz "/boot/vmlinuz-$KVER"; do
+  if [ -f "$candidate" ]; then KERNEL_SOURCE=$candidate; break; fi
+done
+[ -n "$KERNEL_SOURCE" ] || fail "imagem do kernel não encontrada; disco de destino preservado"
+case "$MODE" in both|uefi) require_command mkfs.vfat;; esac
+
 # Somente discos inteiros; partições e dispositivos especiais são recusados.
 [ "$(lsblk -dnro TYPE -- "$DISK" 2>/dev/null)" = "disk" ] || fail "selecione um disco inteiro (não uma partição)"
 
@@ -111,9 +129,8 @@ rsync -aHAX --info=progress2 --no-inc-recursive \
 mkdir -p $T/proc $T/sys $T/dev $T/run $T/tmp $T/mnt $T/media; chmod 1777 $T/tmp
 
 step "4/6 Configurando o sistema instalado"
-KVER=$(ls "$T/lib/modules" | sort -V | tail -1)
 if [ ! -e "$T/boot/vmlinuz-$KVER" ]; then
-  for k in /cdrom/casper/vmlinuz "$SRC/boot/vmlinuz-$KVER" /boot/vmlinuz-$KVER; do [ -f "$k" ] && { cp "$k" "$T/boot/vmlinuz-$KVER"; break; }; done
+  cp "$KERNEL_SOURCE" "$T/boot/vmlinuz-$KVER" || fail "copiar kernel"
 fi
 [ -e "$T/boot/vmlinuz-$KVER" ] || fail "kernel não encontrado"
 RU=$(blkid -s UUID -o value "$ROOT"); EU=; [ -n "$EFI" ] && EU=$(blkid -s UUID -o value "$EFI")
