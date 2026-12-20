@@ -7,8 +7,10 @@ import sys
 sys.path.insert(0, "/usr/share/savana")
 import savana_display
 
+log_path = os.path.expanduser("~/.local/state/savana/display-restore.log")
+os.makedirs(os.path.dirname(log_path), mode=0o700, exist_ok=True)
 logging.basicConfig(
-    filename=os.path.expanduser("~/.local/state/savana/display-restore.log"),
+    filename=log_path,
     level=logging.INFO,
     format="%(asctime)s %(levelname)s %(message)s",
 )
