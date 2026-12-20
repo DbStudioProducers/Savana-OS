@@ -158,6 +158,39 @@ def mkview(vid, url):
         return True
 
     v.connect('permission-request', permission_request)
+
+    def file_chooser(view, request):
+        dialog = Gtk.FileChooserNative.new(
+            'Selecionar arquivo para enviar', win, Gtk.FileChooserAction.OPEN,
+            'Selecionar', 'Cancelar'
+        )
+        dialog.set_select_multiple(bool(request.get_select_multiple()))
+        try:
+            mime_types = request.get_mime_types() or []
+            if mime_types:
+                file_filter = Gtk.FileFilter()
+                file_filter.set_name('Tipos aceitos pelo site')
+                for mime_type in mime_types:
+                    file_filter.add_mime_type(mime_type)
+                dialog.add_filter(file_filter)
+            response = dialog.run()
+            if response == Gtk.ResponseType.ACCEPT:
+                selected = dialog.get_files() if request.get_select_multiple() else [dialog.get_file()]
+                uris = [item.get_uri() for item in selected if item is not None]
+                if uris:
+                    request.select_files(uris)
+                else:
+                    request.cancel()
+            else:
+                request.cancel()
+        except Exception as error:
+            request.cancel()
+            send({'k': 'browser-warning', 'message': 'Não foi possível selecionar o arquivo: %s' % error})
+        finally:
+            dialog.destroy()
+        return True
+
+    v.connect('run-file-chooser', file_chooser)
     views[vid] = v
     v.load_uri(url)
     v.hide()
