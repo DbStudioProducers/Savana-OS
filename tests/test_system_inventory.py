@@ -48,8 +48,8 @@ class SystemInventoryTests(unittest.TestCase):
 
     def test_wifi_scan_parses_networks_and_signal(self):
         scan = (
-            "IN-USE: *\\nBSSID: aa:bb:cc:dd:ee:01\\nSSID: Casa: 2G\\nSIGNAL: 82\\nSECURITY: WPA2\\n\\n"
-            "IN-USE: \\nBSSID: aa:bb:cc:dd:ee:02\\nSSID: Visitante\\nSIGNAL: 44\\nSECURITY: --\\n"
+            "IN-USE: *\nBSSID: aa:bb:cc:dd:ee:01\nSSID: Casa: 2G\nSIGNAL: 82\nSECURITY: WPA2\n\n"
+            "IN-USE: \nBSSID: aa:bb:cc:dd:ee:02\nSSID: Visitante\nSIGNAL: 44\nSECURITY: --\n"
         )
         def fake_sh(argv, **kwargs):
             if argv[:2] == ["nmcli", "--wait"]:
@@ -79,7 +79,7 @@ class SystemInventoryTests(unittest.TestCase):
         self.assertTrue(result["ok"])
         self.assertTrue(secret_files)
         path, contents, mode = secret_files[0]
-        self.assertEqual(contents, "802-11-wireless-security.psk:" + password + "\\n")
+        self.assertEqual(contents, "802-11-wireless-security.psk:" + password + "\n")
         self.assertEqual(mode, 0o600)
         self.assertFalse(Path(path).exists())
         self.assertFalse(any(password in argument for command in commands for argument in command))
