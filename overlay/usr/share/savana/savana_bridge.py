@@ -75,7 +75,17 @@ def restore(name):
     dest = os.path.join(HOME, name)
     if os.path.isfile(info):
         with open(info, encoding='utf-8', errors='replace') as stream:
-            m = re.search(r'^Path=(.*)
+            original_path = next((line[5:] for line in stream if line.startswith('Path=')), '')
+        if original_path:
+            candidate = urllib.parse.unquote(original_path)
+            if os.path.isabs(candidate):
+                dest = candidate
+        os.remove(info)
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    if os.path.lexists(dest):
+        dest = os.path.join(os.path.dirname(dest), unique(os.path.dirname(dest), os.path.basename(dest)))
+    shutil.move(source, dest)
+
 
 def empty_trash():
     for d in ('files', 'info'):
