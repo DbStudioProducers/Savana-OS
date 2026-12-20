@@ -211,6 +211,87 @@ def sysinfo():
             'uefi': os.path.isdir('/sys/firmware/efi'), 'net': sh(['nmcli', '-t', '-f', 'STATE', 'general'])[1].strip()}
 
 
+def network_status():
+    code, out = sh(['nmcli', '-t', '-f', 'DEVICE,TYPE,STATE,CONNECTION', 'device', 'status'])
+    devices = []
+    if code == 0:
+        for line in out.splitlines():
+            parts = line.split(':', 3)
+            if len(parts) >= 3:
+                devices.append({'device': parts[0], 'type': parts[1], 'state': parts[2],
+                                'connection': parts[3] if len(parts) > 3 else ''})
+    _, radio = sh(['nmcli', '-t', '-f', 'WIFI', 'radio'])
+    wifi_enabled = radio.strip().lower() == 'enabled'
+    _, active = sh(['nmcli', '-t', '-f', 'ACTIVE,SSID', 'device', 'wifi'])
+    ssid = next((line[4:] for line in active.splitlines() if line.startswith('yes:')), '')
+    _, addresses = sh(['ip', '-4', '-o', 'addr', 'show'])
+    ipv4 = []
+    for line in addresses.splitlines():
+        parts = line.split()
+        if len(parts) >= 4 and parts[1] != 'lo':
+            ipv4.append({'interface': parts[1], 'address': parts[3]})
+    _, routes = sh(['ip', 'route', 'show', 'default'])
+    try:
+        with open('/etc/resolv.conf', encoding='utf-8', errors='replace') as resolver:
+            dns = [line.split()[1] for line in resolver if line.startswith('nameserver ') and len(line.split()) >= 2]
+    except OSError:
+        dns = []
+    _, nm_state = sh(['nmcli', '-t', '-f', 'STATE', 'general'])
+    return {'devices': devices, 'wifi_enabled': wifi_enabled, 'wifi_connected': bool(ssid),
+            'ssid': ssid, 'ipv4': ipv4, 'default_route': routes.strip(), 'dns': dns,
+            'nm_state': nm_state.strip()}
+
+
+def hardware_devices():
+    pci_code, pci = sh(['lspci'])
+    usb_code, usb = sh(['lsusb'])
+    _, interfaces = sh(['ip', '-o', 'link', 'show'])
+    return {
+        'pci': pci.splitlines() if pci_code == 0 else [],
+        'usb': usb.splitlines() if usb_code == 0 else [],
+        'storage': disks(),
+        'interfaces': interfaces.splitlines()
+    }
+
+
+def process_list():
+    code, output = sh(['ps', '-eo', 'pid,ppid,comm,%cpu,%mem,stat,etime', '--sort=-%cpu'], timeout=10)
+    if code != 0:
+        return {'processes': [], 'err': output.strip() or 'Não foi possível consultar os processos.'}
+    items = []
+    for line in output.splitlines()[1:201]:
+        parts = line.split(None, 6)
+        if len(parts) != 7:
+            continue
+        try:
+            items.append({'pid': int(parts[0]), 'ppid': int(parts[1]), 'name': parts[2],
+                          'cpu': parts[3], 'mem': parts[4], 'state': parts[5], 'elapsed': parts[6]})
+        except ValueError:
+            continue
+    return {'processes': items}
+
+
+def terminate_process(raw_pid):
+    try:
+        pid = int(raw_pid)
+    except (TypeError, ValueError):
+        return {'err': 'PID inválido'}
+    if pid <= 1 or pid in (os.getpid(), os.getppid()):
+        return {'err': 'PID protegido ou inválido'}
+    code, owner = sh(['ps', '-o', 'uid=', '-p', str(pid)])
+    if code != 0 or not owner.strip():
+        return {'err': 'Processo não encontrado'}
+    if owner.strip() != str(os.getuid()):
+        return {'err': 'Só é permitido encerrar processos do usuário atual'}
+    try:
+        os.kill(pid, 15)
+        return {'ok': True, 'pid': pid}
+    except ProcessLookupError:
+        return {'err': 'Processo não encontrado'}
+    except PermissionError:
+        return {'err': 'Permissão insuficiente'}
+
+
 def disks():
     code, out = sh(['lsblk', '-J', '-b', '-o', 'NAME,PATH,SIZE,TYPE,FSTYPE,LABEL,MOUNTPOINT,RM,MODEL'])
     try:
@@ -308,6 +389,14 @@ class H(BaseHTTPRequestHandler):
                 return self._json({'ok': True})
             if r == 'sys':
                 return self._json(sysinfo())
+            if r == 'net/status':
+                return self._json(network_status())
+            if r == 'devices':
+                return self._json(hardware_devices())
+            if r == 'processes':
+                return self._json(process_list())
+            if r == 'process/kill':
+                return self._json(terminate_process(body.get('pid')))
             if r == 'display/modes':
                 return self._json(savana_display.display_info())
             if r == 'display/apply':
