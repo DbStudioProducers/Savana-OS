@@ -250,7 +250,7 @@ const now=Date.now();
 ST.fs=ST.fs||{r:{n:'Savana HD',t:'d',p:null,m:now},h:{n:'Início',t:'d',p:'r',m:now},d:{n:'Documentos',t:'d',p:'h',m:now},i:{n:'Imagens',t:'d',p:'h',m:now},w:{n:'Downloads',t:'d',p:'h',m:now},n1:{n:'Nota rápida.txt',t:'f',p:'d',c:'Bem-vindo ao Savana Lion.\n\nEste texto é salvo automaticamente.',m:now},n2:{n:'Proposta de marca.txt',t:'f',p:'d',c:'Identidade: sol sobre o horizonte.',m:now}};
 ST.th=ST.th||'auto';ST.nm=ST.nm||'Visitante';ST.br=ST.br||100;ST.vol=ST.vol??60;ST.wifi=ST.wifi!==false;ST.dnd=!!ST.dnd;
 ST.bm=ST.bm||[{u:'savana://leao',t:'Leão'},{u:'savana://sistema',t:'Savana Lion'}];
-ST.hist=Array.isArray(ST.hist)?ST.hist:[];
+ST.hist=Array.isArray(ST.hist)?ST.hist:[];ST.dl=Array.isArray(ST.dl)?ST.dl:[];
 if(!ST.v){ST.v=2;if(ST.fs.h&&!ST.fs.u){ST.fs.u={n:'Users',t:'d',p:'r',m:now};ST.fs.h.p='u';ST.fs.h.n=ST.nm}
  if(ST.fs.d)ST.fs[uid()]={n:'ola.bat',t:'f',p:'d',c:'@echo off\necho Olá, %USERNAME%!\nset /p NOME=Qual é o seu nome?\nif "%NOME%"=="" (\n  echo Nome vazio.\n) else (\n  echo Prazer, %NOME%!\n)\nfor /l %%i in (1,1,3) do echo Contagem %%i\npause\n',m:now}}
 if(!ST.fs.z)ST.fs.z={n:'$Recycle.Bin',t:'d',p:'r',m:now};
@@ -403,7 +403,18 @@ function termReal(b,arg,wn){
  brSys().then(s=>{SY=s;cwd=s.home;w('Savana Lion — Terminal (bash)');w('Programas do Windows: wine programa.exe');w('');pr();inp.focus()})}
 
 const NAVS=new Set();let NID=0;
-window.savanaEvt=e=>{if(e.k==='nav')NAVS.forEach(f=>f(e));else if(e.k==='download'){if(e.state==='finished')toast('Downloads','Download concluído: '+(e.name||'arquivo'));else if(e.state==='failed')toast('Downloads','Falha no download: '+(e.message||''));else toast('Downloads','Baixando: '+(e.name||'arquivo'))}else if(e.k==='browser-warning')toast('Navegador',e.message||'A navegação foi bloqueada.');};
+window.savanaEvt=e=>{
+ if(e.k==='nav')NAVS.forEach(f=>f(e));
+ else if(e.k==='download'){
+  let item=ST.dl.find(x=>x.id===e.id);
+  if(!item){item={id:e.id||('dl-'+Date.now()),name:e.name||'download',path:e.path||'',state:e.state,at:Date.now()};ST.dl.unshift(item)}
+  else{item.state=e.state;if(e.name)item.name=e.name;if(e.path)item.path=e.path;if(e.state==='finished')item.completedAt=Date.now();if(e.message)item.message=e.message}
+  ST.dl=ST.dl.slice(0,100);save();NAVS.forEach(f=>f(e));
+  if(e.state==='finished')toast('Downloads','Download concluído: '+(e.name||'arquivo'));
+  else if(e.state==='failed')toast('Downloads','Falha no download: '+(e.message||''));
+  else toast('Downloads','Baixando: '+(e.name||'arquivo'));
+ }else if(e.k==='browser-warning')toast('Navegador',e.message||'A navegação foi bloqueada.');
+};
 const npost=m=>{try{window.webkit.messageHandlers.savana.postMessage(JSON.stringify(m))}catch(_){}};
 function navReal(b,arg,wn){
  const T=[],mk=u=>({id:++NID,u,t:'',nat:false,bk:false,fw:false,h:[u],i:0});let c=0,last='';
