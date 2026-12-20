@@ -2,7 +2,7 @@
 Type=Application
 Name=Savana Display Profile
 Comment=Restore the saved display mode when supported
-Exec=/usr/local/bin/savana-display-restore
+Exec=/usr/bin/python3 /usr/local/bin/savana-display-restore
 Terminal=false
 NoDisplay=true
 X-GNOME-Autostart-enabled=true
