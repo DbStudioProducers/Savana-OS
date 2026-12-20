@@ -46,6 +46,66 @@ class SystemInventoryTests(unittest.TestCase):
         self.assertEqual(result["storage"]["blockdevices"][0]["name"], "sda")
         self.assertIn("wlan0", result["interfaces"][0])
 
+    def test_wifi_scan_parses_networks_and_signal(self):
+        scan = (
+            "IN-USE: *\\nBSSID: aa:bb:cc:dd:ee:01\\nSSID: Casa: 2G\\nSIGNAL: 82\\nSECURITY: WPA2\\n\\n"
+            "IN-USE: \\nBSSID: aa:bb:cc:dd:ee:02\\nSSID: Visitante\\nSIGNAL: 44\\nSECURITY: --\\n"
+        )
+        def fake_sh(argv, **kwargs):
+            if argv[:2] == ["nmcli", "--wait"]:
+                return 0, scan
+            return 0, ""
+        with patch.object(savana_bridge, "sh", side_effect=fake_sh):
+            result = savana_bridge.wifi_networks()
+        self.assertEqual(result["networks"][0]["ssid"], "Casa: 2G")
+        self.assertTrue(result["networks"][0]["in_use"])
+        self.assertEqual(result["networks"][0]["signal"], 82)
+        self.assertEqual(result["networks"][1]["security"], "--")
+
+    def test_wifi_connection_uses_private_password_file_not_process_arguments(self):
+        commands = []
+        secret_files = []
+        password = "senha-segura-123"
+        def fake_sh(argv, **kwargs):
+            commands.append(list(argv))
+            if "passwd-file" in argv:
+                path = argv[argv.index("passwd-file") + 1]
+                secret_files.append((path, Path(path).read_text(), Path(path).stat().st_mode & 0o777))
+            return 0, "connected"
+        with patch.object(savana_bridge, "sh", side_effect=fake_sh), patch.object(
+            savana_bridge, "network_status", return_value={"wifi_connected": True, "ssid": "Casa"}
+        ):
+            result = savana_bridge.connect_wifi({"ssid": "Casa", "security": "WPA2", "password": password})
+        self.assertTrue(result["ok"])
+        self.assertTrue(secret_files)
+        path, contents, mode = secret_files[0]
+        self.assertEqual(contents, "802-11-wireless-security.psk:" + password + "\\n")
+        self.assertEqual(mode, 0o600)
+        self.assertFalse(Path(path).exists())
+        self.assertFalse(any(password in argument for command in commands for argument in command))
+
+    def test_wifi_connection_accepts_open_network_without_secret_file(self):
+        commands = []
+        def fake_sh(argv, **kwargs):
+            commands.append(list(argv))
+            return 0, "connected"
+        with patch.object(savana_bridge, "sh", side_effect=fake_sh), patch.object(
+            savana_bridge, "network_status", return_value={"wifi_connected": True, "ssid": "Visitante"}
+        ):
+            result = savana_bridge.connect_wifi({"ssid": "Visitante", "security": "--"})
+        self.assertTrue(result["ok"])
+        self.assertFalse(any("passwd-file" in command for command in commands))
+
+    def test_wifi_connection_rejects_bad_credentials_and_enterprise_security(self):
+        with patch.object(savana_bridge, "sh") as run:
+            self.assertIn("Senha inválida", savana_bridge.connect_wifi(
+                {"ssid": "Casa", "security": "WPA2", "password": "short"}
+            )["err"])
+            self.assertIn("802.1X", savana_bridge.connect_wifi(
+                {"ssid": "Empresa", "security": "WPA2 802.1X", "password": "secret"}
+            )["err"])
+            run.assert_not_called()
+
     def test_process_list_parses_bounded_process_rows(self):
         output = (
             "PID PPID COMMAND %CPU %MEM STAT ELAPSED\n"
