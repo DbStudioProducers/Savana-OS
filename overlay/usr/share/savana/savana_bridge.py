@@ -283,6 +283,9 @@ def terminate_process(raw_pid):
         return {'err': 'Processo não encontrado'}
     if owner.strip() != str(os.getuid()):
         return {'err': 'Só é permitido encerrar processos do usuário atual'}
+    _, command = sh(['ps', '-o', 'comm=', '-p', str(pid)])
+    if command.strip() in {'cage', 'Xwayland', 'savana-shell', 'savana_bridge.py'}:
+        return {'err': 'Processo essencial da sessão protegido'}
     try:
         os.kill(pid, 15)
         return {'ok': True, 'pid': pid}
