@@ -61,7 +61,7 @@ def restore(name):
     # The trash item identifier is a single filename, never a path. Without this
     # check a crafted API request could escape Trash through ../ components.
     if not isinstance(name, str) or not name or name in ('.', '..') or name != os.path.basename(name) \
-            or '/' in name or '\\\\' in name or any(ord(char) < 32 or ord(char) == 127 for char in name):
+            or '/' in name or '\\' in name or any(ord(char) < 32 or ord(char) == 127 for char in name):
         raise ValueError('Identificador de item da lixeira inválido.')
     files_root = os.path.realpath(os.path.join(TRASH, 'files'))
     info_root = os.path.realpath(os.path.join(TRASH, 'info'))
