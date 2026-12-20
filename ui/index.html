@@ -454,7 +454,8 @@ function navReal(b,arg,wn){
    if(k==='bk'){if(t.nat){if(t.bk)npost({a:'nav.back',id:t.id});else{npost({a:'nav.close',id:t.id});t.nat=false;t.id=++NID;t.u='savana://inicio';D()}}else if(t.i>0){t.i--;t.u=t.h[t.i];D()}}
    else if(k==='fw'){if(t.nat){if(t.fw)npost({a:'nav.fwd',id:t.id})}else if(t.i<t.h.length-1){t.i++;t.u=t.h[t.i];D()}}
    else if(k==='rl'){if(t.nat)npost({a:'nav.reload',id:t.id});else D()}
-   else if(k==='hi'){dlOpen=false;q('.pg').innerHTML='<div class="stg"><h3>Histórico de navegação</h3>'+ST.hist.slice(0,40).map(x=>'<button class="wide" data-hgo="'+E(x.u)+'">'+E(x.t||x.u)+'<small style="display:block">'+E(new Date(x.at).toLocaleString('pt-BR'))+'</small></button>').join('')+'</div>'}
+   else if(k==='hi'){dlOpen=false;q('.pg').innerHTML='<div class="stg"><h3>Histórico de navegação</h3><button data-a="clear-history">Limpar histórico</button>'+ST.hist.slice(0,40).map(x=>'<button class="wide" data-hgo="'+E(x.u)+'">'+E(x.t||x.u)+'<small style="display:block">'+E(new Date(x.at).toLocaleString('pt-BR'))+'</small></button>').join('')+'</div>'}
+   else if(k==='clear-history'){ST.hist=[];save();q('.pg').innerHTML='<div class="stg"><h3>Histórico de navegação</h3><p class="mt">Histórico limpo.</p></div>'}
    else if(k==='dl')drawDownloads()
    else if(k==='dl-folder')npost({a:'download.folder'})
    else if(k==='clear-dl'){ST.dl=[];save();drawDownloads()}
