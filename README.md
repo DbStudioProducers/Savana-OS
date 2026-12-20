@@ -24,10 +24,19 @@ A imagem é híbrida e inicia em computadores BIOS (legado) e UEFI.
 ### B) Instalar o Savana em um pendrive ou HD externo (fica salvo e portátil)
 1. Inicie o computador (ou uma máquina virtual) pelo pendrive de instalação do item A.
 2. Conecte o pendrive ou HD externo de destino (**todo o conteúdo dele será apagado**).
-3. Abra o app **Instalar Savana** (Launchpad), escolha o disco de destino, o usuário, a senha e o nome da máquina.
+3. Abra o app **Instalar Savana** (Launchpad), escolha o disco de destino, o usuário, a senha e o nome da máquina. **Não escolha o mesmo pendrive usado para iniciar a sessão live**: o instalador bloqueia o dispositivo de inicialização para evitar apagar o sistema em execução.
 4. O disco instalado inicia em computadores BIOS e UEFI. Mínimo recomendado: 16 GB.
 
 Ou pelo terminal: `SAVANA_PASS=senha sudo -E savana-install --disk /dev/sdX --user nome --host maquina`
+
+## Recursos atuais do sistema
+
+- **Arquivos:** navegação no sistema de arquivos real, criação, renomeação, cópia, movimentação, busca, lixeira e acesso a partições montáveis.
+- **Navegador:** WebKitGTK 4.1, abas, histórico, favoritos, downloads em `~/Downloads`, solicitação de permissões e seletor nativo de arquivos para uploads. Navegação web limitada a HTTP/HTTPS; links `mailto:` e `tel:` usam o aplicativo padrão.
+- **Tela:** detecção de modos anunciados pelo monitor, seleção de resolução/frequência em X11 ou Wayland, reversão em caso de falha e restauração da última configuração válida na inicialização.
+- **Rede:** NetworkManager e suporte a Wi-Fi via wpa_supplicant.
+
+As verificações de código e testes automatizados cobrem os módulos de arquivos, navegador e tela. A integração gráfica, upload/download em sites reais, troca de resolução em diferentes GPUs/monitores e o ISO completo ainda exigem validação em máquina virtual e hardware físico.
 
 ## Requisitos e limites
 - Desative o **Secure Boot** na BIOS/UEFI (o carregador não é assinado).
