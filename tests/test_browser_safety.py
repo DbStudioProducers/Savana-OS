@@ -36,6 +36,17 @@ class BrowserSafetyTests(unittest.TestCase):
         self.assertEqual(savana_browser.navigation_action("http://example.com"), "web")
         self.assertEqual(savana_browser.navigation_action("https:///missing-host"), "blocked")
 
+    def test_credential_bearing_and_malformed_web_urls_are_blocked(self):
+        for uri in (
+            "https://user:password@example.com",
+            "https://example.com:99999",
+            "https://example.com:invalid",
+            "https://exa mple.com",
+            "https://example.com\\\\path",
+            "https://example.com\\n.evil",
+        ):
+            self.assertEqual(savana_browser.navigation_action(uri), "blocked", uri)
+
     def test_external_protocols_are_separate_from_web(self):
         self.assertEqual(savana_browser.navigation_action("mailto:help@example.com"), "external")
         self.assertEqual(savana_browser.navigation_action("tel:+5511999999999"), "external")
