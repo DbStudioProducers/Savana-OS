@@ -292,7 +292,8 @@ def connect_wifi(body):
     is_open = not security or security in ('--', 'OPEN', 'NONE')
     key_mgmt = 'sae' if 'WPA3' in security and 'WPA2' not in security else 'wpa-psk'
     if not is_open:
-        password_bytes = len(password.encode('utf-8'))\n        valid_psk = (8 <= password_bytes <= 63) or bool(re.fullmatch(r'[0-9A-Fa-f]{64}', password))
+        password_bytes = len(password.encode('utf-8'))
+        valid_psk = (8 <= password_bytes <= 63) or bool(re.fullmatch(r'[0-9A-Fa-f]{64}', password))
         if key_mgmt == 'sae':
             valid_psk = 1 <= password_bytes <= 63
         if not valid_psk or any(char in password for char in ('\x00', '\r', '\n')):
