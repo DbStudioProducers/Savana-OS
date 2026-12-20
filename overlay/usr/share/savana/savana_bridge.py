@@ -275,13 +275,13 @@ def wifi_networks():
 
 
 def connect_wifi(body):
-    ssid = str(body.get('ssid', '')).strip()
+    ssid = str(body.get('ssid', ''))
     password = str(body.get('password', ''))
     security = str(body.get('security', '')).strip().upper()
     bssid = str(body.get('bssid', '')).strip()
     interface = str(body.get('interface', '')).strip()
     hidden = bool(body.get('hidden', False))
-    if not ssid or len(ssid.encode('utf-8')) > 32 or any(ord(char) < 32 or ord(char) == 127 for char in ssid):
+    if not ssid or not ssid.strip() or len(ssid.encode('utf-8')) > 32 or any(ord(char) < 32 or ord(char) == 127 for char in ssid):
         return {'err': 'SSID inválido'}
     if bssid and not re.fullmatch(r'(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}', bssid):
         return {'err': 'BSSID inválido'}
@@ -292,9 +292,9 @@ def connect_wifi(body):
     is_open = not security or security in ('--', 'OPEN', 'NONE')
     key_mgmt = 'sae' if 'WPA3' in security and 'WPA2' not in security else 'wpa-psk'
     if not is_open:
-        valid_psk = (8 <= len(password) <= 63) or bool(re.fullmatch(r'[0-9A-Fa-f]{64}', password))
+        password_bytes = len(password.encode('utf-8'))\n        valid_psk = (8 <= password_bytes <= 63) or bool(re.fullmatch(r'[0-9A-Fa-f]{64}', password))
         if key_mgmt == 'sae':
-            valid_psk = 1 <= len(password) <= 63
+            valid_psk = 1 <= password_bytes <= 63
         if not valid_psk or any(char in password for char in ('\x00', '\r', '\n')):
             return {'err': 'Senha inválida para a segurança desta rede.'}
     elif password:
