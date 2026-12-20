@@ -46,7 +46,7 @@ require_command(){ command -v "$1" >/dev/null 2>&1 || fail "dependência ausente
 for tool in lsblk readlink findmnt blockdev swapon wipefs sgdisk partprobe udevadm \
   mkfs.ext4 mount umount rsync chroot blkid usermod groupmod chpasswd \
   systemd-machine-id-setup update-initramfs grub-install update-grub \
-  awk grep sed sort tail cp mkdir sync; do
+  awk grep sed sort tail cp mkdir sync tr ls rm chmod sleep; do
   require_command "$tool"
 done
 [ -d "$SRC/lib/modules" ] || fail "a origem não contém /lib/modules"
