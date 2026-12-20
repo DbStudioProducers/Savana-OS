@@ -38,7 +38,7 @@ jobs:
           bash -n build/01-base.sh
           bash -n build/02-iso.sh
           python3 -m py_compile overlay/usr/share/savana/savana_bridge.py overlay/usr/local/bin/savana-shell
-          python3 -m compileall -q overlay/usr/share/savana overlay/usr/local/bin
+          python3 -m compileall -q overlay/usr/share/savana overlay/usr/local/bin overlay/usr/local/lib/savana
       - name: Validate embedded desktop interface JavaScript
         run: |
           python3 - <<'PY'
