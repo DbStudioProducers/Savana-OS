@@ -31,16 +31,17 @@ Ou pelo terminal: `SAVANA_PASS=senha sudo -E savana-install --disk /dev/sdX --us
 
 ## Recursos atuais do sistema
 
-- **Arquivos:** navegação no sistema de arquivos real, criação, renomeação, cópia, movimentação, busca, lixeira e acesso a partições montáveis.
+- **Arquivos / Meu Computador:** navegação no sistema de arquivos real, criação, renomeação, cópia, movimentação, busca, lixeira recuperável e acesso a partições montáveis. Exclusões permanentes exigem confirmação.
 - **Navegador:** WebKitGTK 4.1, abas, histórico, favoritos, downloads em `~/Downloads`, solicitação de permissões e seletor nativo de arquivos para uploads. Navegação web limitada a HTTP/HTTPS; links `mailto:` e `tel:` usam o aplicativo padrão.
 - **Tela:** detecção de modos anunciados pelo monitor, seleção de resolução/frequência em X11 ou Wayland, reversão em caso de falha e restauração da última configuração válida na inicialização.
-- **Rede:** NetworkManager, varredura de redes Wi-Fi e conexão com redes abertas/WPA-Personal; credenciais são passadas por arquivo temporário restrito, sem expor a senha nos argumentos do processo.
+- **Rede:** NetworkManager, varredura de redes Wi-Fi e conexão com redes abertas/WPA-Personal (WPA2-PSK e WPA3-SAE); credenciais são passadas por arquivo temporário restrito, sem expor a senha nos argumentos do processo. Autenticação empresarial 802.1X/EAP e WEP ainda não são suportadas.
+- **Sistema:** Painel de Controle, Gerenciador de Dispositivos e Gerenciador de Tarefas; encerramento limitado a processos do usuário atual, com proteção do compositor e de componentes essenciais da sessão.
 
-As verificações de código e testes automatizados cobrem os módulos de arquivos, navegador e tela. A integração gráfica, upload/download em sites reais, troca de resolução em diferentes GPUs/monitores e o ISO completo ainda exigem validação em máquina virtual e hardware físico.
+As verificações de código e **30 testes automatizados** cobrem os módulos de arquivos, navegador, rede, inventário de hardware, processos e tela. A integração gráfica, upload/download em sites reais, troca de resolução em diferentes GPUs/monitores e o ISO completo ainda exigem validação em máquina virtual e hardware físico.
 
 ## Requisitos e limites
 - Desative o **Secure Boot** na BIOS/UEFI (o carregador não é assinado).
-- A interface usa renderização por software: funciona em qualquer placa de vídeo, mas sem aceleração 3D.
+- A política de aceleração do WebKit está em ON_DEMAND; o uso efetivo depende do driver e da sessão gráfica, com renderização por software como fallback.
 - Estado dos testes: boot da ISO e instalação em modo BIOS foram testados em máquina virtual.
   A instalação em UEFI e o modo duplo (BIOS + UEFI) ainda precisam ser validados em equipamento real.
 
