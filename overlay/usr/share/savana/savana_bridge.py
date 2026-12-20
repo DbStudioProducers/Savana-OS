@@ -242,6 +242,112 @@ def network_status():
             'nm_state': nm_state.strip()}
 
 
+def wifi_networks():
+    sh(['rfkill', 'unblock', 'wifi'])
+    sh(['nmcli', 'radio', 'wifi', 'on'])
+    code, output = sh(['nmcli', '--wait', '25', '--mode', 'multiline', '--fields',
+                       'IN-USE,BSSID,SSID,SIGNAL,SECURITY', 'device', 'wifi', 'list',
+                       '--rescan', 'yes'], timeout=35)
+    networks, item = [], {}
+    if code == 0:
+        for line in output.splitlines() + ['']:
+            if not line.strip():
+                if item.get('ssid') and item['ssid'] not in ('--', '<hidden>'):
+                    item['in_use'] = item.get('in_use', '').strip() == '*'
+                    try:
+                        item['signal'] = int(item.get('signal', '0'))
+                    except ValueError:
+                        item['signal'] = 0
+                    networks.append(item)
+                item = {}
+                continue
+            key, separator, value = line.partition(':')
+            if not separator:
+                continue
+            key = key.strip().lower().replace('-', '_')
+            if key in ('in_use', 'bssid', 'ssid', 'signal', 'security'):
+                item[key] = value.strip()
+    networks.sort(key=lambda network: network.get('signal', 0), reverse=True)
+    diagnostic = output.strip() if code != 0 else ''
+    if code == 0 and not networks:
+        diagnostic = 'A varredura terminou, mas nenhuma rede Wi-Fi visível foi encontrada.'
+    return {'networks': networks, 'out': diagnostic, 'error': code != 0}
+
+
+def connect_wifi(body):
+    ssid = str(body.get('ssid', '')).strip()
+    password = str(body.get('password', ''))
+    security = str(body.get('security', '')).strip().upper()
+    bssid = str(body.get('bssid', '')).strip()
+    interface = str(body.get('interface', '')).strip()
+    hidden = bool(body.get('hidden', False))
+    if not ssid or len(ssid.encode('utf-8')) > 32 or any(ord(char) < 32 or ord(char) == 127 for char in ssid):
+        return {'err': 'SSID inválido'}
+    if bssid and not re.fullmatch(r'(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}', bssid):
+        return {'err': 'BSSID inválido'}
+    if interface and not re.fullmatch(r'[A-Za-z0-9_.:-]{1,32}', interface):
+        return {'err': 'Interface de rede inválida'}
+    if '802.1X' in security or 'EAP' in security or 'WEP' in security:
+        return {'err': 'Este tipo de autenticação ainda não é suportado; use uma rede WPA-Personal ou aberta.'}
+    is_open = not security or security in ('--', 'OPEN', 'NONE')
+    key_mgmt = 'sae' if 'WPA3' in security and 'WPA2' not in security else 'wpa-psk'
+    if not is_open:
+        valid_psk = (8 <= len(password) <= 63) or bool(re.fullmatch(r'[0-9A-Fa-f]{64}', password))
+        if key_mgmt == 'sae':
+            valid_psk = 1 <= len(password) <= 63
+        if not valid_psk or any(char in password for char in ('\x00', '\r', '\n')):
+            return {'err': 'Senha inválida para a segurança desta rede.'}
+    elif password:
+        return {'err': 'Uma rede aberta não deve receber senha.'}
+
+    profile = 'SavanaWiFi_' + uuid.uuid4().hex[:12]
+    add = ['nmcli', 'connection', 'add', 'type', 'wifi', 'con-name', profile, 'ssid', ssid]
+    if interface:
+        add += ['ifname', interface]
+    if bssid:
+        add += ['802-11-wireless.bssid', bssid]
+    if hidden:
+        add += ['802-11-wireless.hidden', 'yes']
+    if not is_open:
+        add += ['wifi-sec.key-mgmt', key_mgmt]
+        if key_mgmt == 'sae':
+            add += ['wifi-sec.pmf', '2']
+    code, output = sh(add, timeout=20)
+    if code != 0:
+        return {'err': output.strip() or 'Não foi possível criar o perfil Wi-Fi.'}
+
+    secret_path = None
+    try:
+        up = ['nmcli', '--wait', '60', 'connection', 'up', 'id', profile]
+        if interface:
+            up += ['ifname', interface]
+        if bssid:
+            up += ['ap', bssid]
+        if not is_open:
+            descriptor, secret_path = tempfile.mkstemp(prefix='savana-wifi-', dir='/tmp')
+            os.fchmod(descriptor, 0o600)
+            with os.fdopen(descriptor, 'w', encoding='utf-8') as secret_file:
+                secret_file.write('802-11-wireless-security.psk:' + password + '\n')
+            up += ['passwd-file', secret_path]
+        code, output = sh(up, timeout=70)
+        status = network_status()
+        connected = bool(status.get('wifi_connected') and status.get('ssid') == ssid)
+        if code != 0 or not connected:
+            sh(['nmcli', 'connection', 'delete', 'id', profile], timeout=15)
+            return {'err': output.strip() or 'A conexão não foi confirmada pelo NetworkManager.',
+                    'status': status}
+        return {'ok': True, 'out': output.strip(), 'connected': True, 'status': status}
+    except Exception as error:
+        sh(['nmcli', 'connection', 'delete', 'id', profile], timeout=15)
+        return {'err': str(error)}
+    finally:
+        if secret_path:
+            try:
+                os.unlink(secret_path)
+            except OSError:
+                pass
+
+
 def hardware_devices():
     pci_code, pci = sh(['lspci'])
     usb_code, usb = sh(['lsusb'])
@@ -470,11 +576,14 @@ class H(BaseHTTPRequestHandler):
             if r == 'mount':
                 return self._json(mount(body['dev']))
             if r == 'net/wifi':
-                return self._json({'out': sh(['nmcli', 'radio', 'wifi', 'on' if body.get('on') else 'off'])[1]})
+                if body.get('on'):
+                    sh(['rfkill', 'unblock', 'wifi'])
+                code, output = sh(['nmcli', 'radio', 'wifi', 'on' if body.get('on') else 'off'])
+                return self._json({'out': output, 'error': code != 0, 'status': network_status()})
             if r == 'net/list':
-                return self._json({'out': sh(['nmcli', '-t', '-f', 'ACTIVE,SSID,SIGNAL,SECURITY', 'dev', 'wifi', 'list'])[1]})
+                return self._json(wifi_networks())
             if r == 'net/connect':
-                return self._json({'out': sh(['nmcli', 'dev', 'wifi', 'connect', body['ssid'], 'password', body.get('password', '')], 60)[1]})
+                return self._json(connect_wifi(body))
             if r == 'power':
                 a = 'reboot' if body.get('a') == 'reboot' else 'poweroff'
                 subprocess.Popen(['sudo', '-n', 'systemctl', a])
