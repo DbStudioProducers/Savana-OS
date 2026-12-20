@@ -2,7 +2,6 @@
 """Savana Lion - shell gráfico: abre a interface em tela cheia, liga a ponte do sistema e hospeda as páginas
 reais do Navegador (WebViews nativas posicionadas sobre a área de conteúdo da janela do Navegador)."""
 import json, os, secrets, sys, threading
-import re
 from urllib.parse import urlsplit
 import gi
 gi.require_version('Gtk', '3.0')
@@ -10,7 +9,9 @@ gi.require_version('WebKit2', '4.1')
 from gi.repository import Gtk, GLib, WebKit2, Gio
 
 sys.path.insert(0, '/usr/share/savana')
+sys.path.insert(0, '/usr/local/lib/savana')
 import savana_bridge as B
+from savana_browser import navigation_action, safe_download_path
 
 TOKEN = secrets.token_hex(16)
 srv = B.make_server(TOKEN)
@@ -60,14 +61,7 @@ os.makedirs(DOWNLOAD_DIR, exist_ok=True)
 
 
 def unique_download_name(name):
-    name = os.path.basename(str(name or 'download')).replace('\\x00', '')
-    name = re.sub(r'[\\\\/]+', '_', name).strip(' .') or 'download'
-    stem, suffix = os.path.splitext(name)
-    candidate, index = name, 2
-    while os.path.exists(os.path.join(DOWNLOAD_DIR, candidate)):
-        candidate = '%s (%d)%s' % (stem or 'download', index, suffix)
-        index += 1
-    return os.path.join(DOWNLOAD_DIR, candidate)
+    return safe_download_path(DOWNLOAD_DIR, name)
 
 
 def download_started(context, download):
@@ -105,22 +99,22 @@ def policy(v, dec, typ):
                    WebKit2.PolicyDecisionType.NEW_WINDOW_ACTION):
         return False
     uri = dec.get_navigation_action().get_request().get_uri() or ''
-    scheme = urlsplit(uri).scheme.lower()
-    if scheme in ('http', 'https'):
+    action = navigation_action(uri)
+    if action == 'web':
         if typ == WebKit2.PolicyDecisionType.NEW_WINDOW_ACTION:
             dec.ignore()
             v.load_uri(uri)
             return True
         return False
     dec.ignore()
-    if scheme in ('mailto', 'tel'):
+    if action == 'external':
         try:
             Gio.AppInfo.launch_default_for_uri(uri, None)
         except Exception as error:
-            send({'k': 'download', 'state': 'failed',
+            send({'k': 'browser-warning',
                   'message': 'Não foi possível abrir o link externo: %s' % error})
     else:
-        send({'k': 'download', 'state': 'failed',
+        send({'k': 'browser-warning',
               'message': 'Navegação bloqueada por usar um protocolo não permitido.'})
     return True
 
