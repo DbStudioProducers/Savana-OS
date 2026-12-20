@@ -341,9 +341,18 @@ async function arqReal(b,arg,wn){
    else if(x==='ct'&&sel){clipboard=full(sel);cut=true;toast('Arquivos','Item preparado para mover. Use Colar no destino.')}
    else if(x==='ps'&&clipboard){const r=await br(cut?'fs/move':'fs/copy',{from:clipboard,dir:cwd});if(r.err)toast('Arquivos',r.err);else{toast('Arquivos',cut?'Item movido':'Cópia criada');clipboard=null;cut=false}await ld()}
    else if(x==='sr'){searchTerm=b.querySelector('.fsearch')?.value.trim()||'';await ld()}
-   else if(x==='rm'&&sel){const r=await br(inTr()?'fs/delete':'fs/trash',{path:full(sel)});toast(inTr()?'Arquivos':'Lixeira',r.err||(inTr()?'Excluído permanentemente':'Item movido para a lixeira'));sel=null;await ld()}
+   else if(x==='rm'&&sel){
+    const permanent=inTr();
+    if(permanent&&!confirm('Excluir permanentemente este item? Esta ação não pode ser desfeita.'))return;
+    const payload={path:full(sel)};if(permanent)payload.confirm=true;
+    const r=await br(permanent?'fs/delete':'fs/trash',payload);
+    toast(permanent?'Arquivos':'Lixeira',r.err||(permanent?'Excluído permanentemente':'Item movido para a lixeira'));sel=null;await ld()
+   }
    else if(x==='rs'&&sel){const r=await br('fs/restore',{name:sel});toast('Arquivos',r.err||'Item restaurado');sel=null;await ld()}
-   else if(x==='em'){await br('fs/empty',{});toast('Lixeira','Lixeira esvaziada');sel=null;await ld()}}
+   else if(x==='em'){
+    if(!confirm('Esvaziar toda a lixeira permanentemente? Esta ação não pode ser desfeita.'))return;
+    const r=await br('fs/empty',{confirm:true});toast('Lixeira',r.err||'Lixeira esvaziada');sel=null;await ld()
+   }}
   else if(d&&d.dataset.m!==undefined&&d.tagName==='A'){let mp=d.dataset.m;if(!mp){const r=await br('mount',{dev:d.dataset.d});if(r.err){toast('Dispositivos',r.err.slice(0,90));return}mp=r.mp}cwd=mp;sel=null;await ld()}
   else if(rw){sel=rw.dataset.k;b.querySelectorAll('.row[data-k]').forEach(n=>n.classList.toggle('on',n.dataset.k===sel))}};
  b.ondblclick=e=>{const rw=e.target.closest('.row[data-k]');if(!rw||e.target.closest('.ri'))return;const n=rw.dataset.k,p=rw.dataset.p||full(n);if(rw.dataset.d==='1'){cwd=p;searchTerm='';sel=null;ld()}else openReal(p,n)};
