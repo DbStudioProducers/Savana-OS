@@ -75,6 +75,16 @@ def download_started(context, download):
         send({'k': 'download', 'id': state['id'], 'state': 'started', 'name': state['name'], 'path': state['path']})
         return True
 
+    def progress(item, *args):
+        if state['failed']:
+            return
+        try:
+            percent = max(0, min(100, int(item.get_estimated_progress() * 100)))
+            send({'k': 'download', 'id': state['id'], 'state': 'progress',
+                  'name': state['name'], 'path': state['path'], 'progress': percent})
+        except Exception:  # noqa
+            pass
+
     def failed(item, error):
         state['failed'] = True
         send({'k': 'download', 'id': state['id'], 'state': 'failed', 'name': state['name'], 'path': state['path'], 'message': str(error)})
@@ -84,6 +94,7 @@ def download_started(context, download):
             send({'k': 'download', 'id': state['id'], 'state': 'finished', 'name': state['name'], 'path': state['path']})
 
     download.connect('decide-destination', choose_destination)
+    download.connect('notify::estimated-progress', progress)
     download.connect('failed', failed)
     download.connect('finished', finished)
 
