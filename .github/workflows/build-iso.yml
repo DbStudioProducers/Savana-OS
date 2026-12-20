@@ -44,10 +44,22 @@ jobs:
           sudo apt-get install -y --no-install-recommends ca-certificates
           df -h
 
-      - name: Validar sintaxe dos scripts de instalação
+      - name: Validar sintaxe e módulos do sistema
         run: |
           bash -n overlay/usr/local/sbin/savana-install
-          python3 -m py_compile overlay/usr/share/savana/savana_bridge.py
+          bash -n build/01-base.sh
+          bash -n build/02-iso.sh
+          python3 -m compileall -q overlay/usr/share/savana overlay/usr/local/bin overlay/usr/local/lib/savana
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          html = Path("ui/index.html").read_text(encoding="utf-8")
+          scripts = re.findall(r"<script\\b[^>]*>(.*?)</script>", html, flags=re.I | re.S)
+          if not scripts:
+              raise SystemExit("No inline JavaScript found in ui/index.html")
+          Path("/tmp/savana-ui-check.js").write_text("\\n;\\n".join(scripts), encoding="utf-8")
+          PY
+          node --check /tmp/savana-ui-check.js
           python3 -m unittest discover -s tests -v
 
       - name: Construir sistema base
