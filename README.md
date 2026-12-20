@@ -34,7 +34,7 @@ Ou pelo terminal: `SAVANA_PASS=senha sudo -E savana-install --disk /dev/sdX --us
 - **Arquivos:** navegação no sistema de arquivos real, criação, renomeação, cópia, movimentação, busca, lixeira e acesso a partições montáveis.
 - **Navegador:** WebKitGTK 4.1, abas, histórico, favoritos, downloads em `~/Downloads`, solicitação de permissões e seletor nativo de arquivos para uploads. Navegação web limitada a HTTP/HTTPS; links `mailto:` e `tel:` usam o aplicativo padrão.
 - **Tela:** detecção de modos anunciados pelo monitor, seleção de resolução/frequência em X11 ou Wayland, reversão em caso de falha e restauração da última configuração válida na inicialização.
-- **Rede:** NetworkManager e suporte a Wi-Fi via wpa_supplicant.
+- **Rede:** NetworkManager, varredura de redes Wi-Fi e conexão com redes abertas/WPA-Personal; credenciais são passadas por arquivo temporário restrito, sem expor a senha nos argumentos do processo.
 
 As verificações de código e testes automatizados cobrem os módulos de arquivos, navegador e tela. A integração gráfica, upload/download em sites reais, troca de resolução em diferentes GPUs/monitores e o ISO completo ainda exigem validação em máquina virtual e hardware físico.
 
