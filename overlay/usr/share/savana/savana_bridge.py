@@ -223,7 +223,8 @@ def network_status():
     _, radio = sh(['nmcli', '-t', '-f', 'WIFI', 'radio'])
     wifi_enabled = radio.strip().lower() == 'enabled'
     _, active = sh(['nmcli', '-t', '-f', 'ACTIVE,SSID', 'device', 'wifi'])
-    ssid = next((line[4:] for line in active.splitlines() if line.startswith('yes:')), '')
+    active_ssid = next((line[4:] for line in active.splitlines() if line.startswith('yes:')), '')
+    ssid = re.sub(r'\\([:\\\\])', r'\1', active_ssid)
     _, addresses = sh(['ip', '-4', '-o', 'addr', 'show'])
     ipv4 = []
     for line in addresses.splitlines():
