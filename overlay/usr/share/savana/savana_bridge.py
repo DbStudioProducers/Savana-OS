@@ -331,8 +331,7 @@ def connect_wifi(body):
             up += ['passwd-file', secret_path]
         code, output = sh(up, timeout=70)
         status = network_status()
-        connected = bool(status.get('wifi_connected') and status.get('ssid') == ssid)
-        if code != 0 or not connected:
+        if code != 0:
             sh(['nmcli', 'connection', 'delete', 'id', profile], timeout=15)
             return {'err': output.strip() or 'A conexão não foi confirmada pelo NetworkManager.',
                     'status': status}
