@@ -48,6 +48,17 @@ class InstallerSafetyTests(unittest.TestCase):
         self.assertIn('PART_REAL=$(readlink -f -- "$PART"', SOURCE)
         self.assertIn('SWAP_REAL=$(readlink -f -- "$SWAP"', SOURCE)
 
+    def test_preflights_tools_and_kernel_before_wiping(self):
+        preflight = SOURCE.index('require_command(){')
+        kernel_check = SOURCE.index('KERNEL_SOURCE=')
+        confirmation = SOURCE.index('read -r -p "> " CONFIRMATION < /dev/tty')
+        wipe = SOURCE.index('wipefs -af -- "$DISK"')
+        self.assertLess(preflight, confirmation)
+        self.assertLess(kernel_check, confirmation)
+        self.assertLess(confirmation, wipe)
+        self.assertIn('dependência ausente antes da instalação', SOURCE)
+        self.assertIn('imagem do kernel não encontrada; disco de destino preservado', SOURCE)
+
 
 if __name__ == "__main__":
     unittest.main()
