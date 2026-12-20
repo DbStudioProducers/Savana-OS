@@ -63,6 +63,36 @@ class FileOperationsTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             bridge.fs_search(str(self.source), "  ")
 
+    def test_restore_rejects_path_traversal(self):
+        old_trash, old_home = bridge.TRASH, bridge.HOME
+        try:
+            bridge.TRASH = str(self.root / "trash")
+            bridge.HOME = str(self.root / "home")
+            (self.root / "trash/files").mkdir(parents=True)
+            (self.root / "trash/info").mkdir(parents=True)
+            with self.assertRaises(ValueError):
+                bridge.restore("../../outside")
+            with self.assertRaises(ValueError):
+                bridge.restore("..\\\\outside")
+            self.assertFalse((self.root / "outside").exists())
+        finally:
+            bridge.TRASH, bridge.HOME = old_trash, old_home
+
+    def test_restore_moves_only_named_trash_item(self):
+        old_trash, old_home = bridge.TRASH, bridge.HOME
+        try:
+            bridge.TRASH = str(self.root / "trash")
+            bridge.HOME = str(self.root / "home")
+            (self.root / "trash/files").mkdir(parents=True)
+            (self.root / "trash/info").mkdir(parents=True)
+            (self.root / "home").mkdir()
+            (self.root / "trash/files/arquivo.txt").write_text("restaurado")
+            bridge.restore("arquivo.txt")
+            self.assertEqual((self.root / "home/arquivo.txt").read_text(), "restaurado")
+            self.assertFalse((self.root / "trash/files/arquivo.txt").exists())
+        finally:
+            bridge.TRASH, bridge.HOME = old_trash, old_home
+
     def test_symlink_copy_is_rejected(self):
         target = self.source / "target.txt"
         target.write_text("x", encoding="utf-8")
