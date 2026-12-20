@@ -289,7 +289,7 @@ def connect_wifi(body):
     if interface and not re.fullmatch(r'[A-Za-z0-9_.:-]{1,32}', interface):
         return {'err': 'Interface de rede inválida'}
     if '802.1X' in security or 'EAP' in security or 'WEP' in security:
-        return {'err': 'Este tipo de autenticação ainda não é suportado; use uma rede WPA-Personal ou aberta.'}
+        return {'err': 'Autenticação 802.1X/EAP e WEP ainda não é suportada; use uma rede WPA-Personal ou aberta.'}
     is_open = not security or security in ('--', 'OPEN', 'NONE')
     key_mgmt = 'sae' if 'WPA3' in security and 'WPA2' not in security else 'wpa-psk'
     if not is_open:
