@@ -70,9 +70,9 @@ class SystemInventoryTests(unittest.TestCase):
     def test_process_kill_protects_desktop_compositor(self):
         def fake_sh(argv, **kwargs):
             if argv[:3] == ["ps", "-o", "uid="]:
-                return 0, "1000\\n"
+                return 0, "1000\n"
             if argv[:3] == ["ps", "-o", "comm="]:
-                return 0, "cage\\n"
+                return 0, "cage\n"
             return 1, ""
         with patch.object(savana_bridge, "sh", side_effect=fake_sh), patch.object(
             savana_bridge.os, "getuid", return_value=1000
