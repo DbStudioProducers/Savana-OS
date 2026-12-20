@@ -311,7 +311,14 @@ class H(BaseHTTPRequestHandler):
             if r == 'display/modes':
                 return self._json(savana_display.display_info())
             if r == 'display/apply':
-                return self._json(savana_display.display_apply(body.get('output', ''), body.get('size', ''), body.get('refresh', 0)))
+                result = savana_display.display_apply(
+                    body.get('output', ''), body.get('size', ''), body.get('refresh', 0)
+                )
+                if result.get('ok') and not savana_display.save_display_profile(
+                    body.get('output', ''), body.get('size', ''), body.get('refresh', '')
+                ):
+                    result['warning'] = 'Resolução aplicada, mas não foi possível salvar a preferência.'
+                return self._json(result)
             if r == 'fs/list':
                 return self._json(fs_list(q['path'], q.get('hidden') == '1'))
             if r == 'fs/read':
