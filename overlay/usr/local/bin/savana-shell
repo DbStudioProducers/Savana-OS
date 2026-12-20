@@ -266,10 +266,10 @@ for w in views.values():
 
 
 def restore_saved_display():
-    profile = B.savana_display.load_display_profile()
-    if profile:
-        # Se o monitor ainda não estiver conectado, display_apply falha sem alterar o modo atual.
-        B.savana_display.display_apply(**profile)
+    # Aplique somente um perfil salvo que ainda seja anunciado pelo monitor atual.
+    result = B.savana_display.restore_display_profile()
+    if not result.get("ok") and not result.get("skipped"):
+        print("Savana: preferência de tela não aplicada: %s" % result.get("err", "erro desconhecido"), file=sys.stderr)
     return False
 
 
