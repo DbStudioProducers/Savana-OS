@@ -67,6 +67,22 @@ class SystemInventoryTests(unittest.TestCase):
         self.assertTrue(result["ok"])
         kill.assert_called_once_with(321, 15)
 
+    def test_process_kill_protects_desktop_compositor(self):
+        def fake_sh(argv, **kwargs):
+            if argv[:3] == ["ps", "-o", "uid="]:
+                return 0, "1000\\n"
+            if argv[:3] == ["ps", "-o", "comm="]:
+                return 0, "cage\\n"
+            return 1, ""
+        with patch.object(savana_bridge, "sh", side_effect=fake_sh), patch.object(
+            savana_bridge.os, "getuid", return_value=1000
+        ), patch.object(savana_bridge.os, "getpid", return_value=999), patch.object(
+            savana_bridge.os, "getppid", return_value=998
+        ), patch.object(savana_bridge.os, "kill") as kill:
+            result = savana_bridge.terminate_process(321)
+        self.assertIn("essencial", result["err"])
+        kill.assert_not_called()
+
     def test_process_kill_refuses_system_and_other_user_processes(self):
         self.assertIn("protegido", savana_bridge.terminate_process(1)["err"])
         with patch.object(savana_bridge, "sh", return_value=(0, "0\n")), patch.object(
