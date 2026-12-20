@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Safe monitor mode discovery and application for Savana OS."""
+import json
+import math
 import os
 import re
+import tempfile
 import shutil
 import subprocess
 
@@ -120,7 +123,7 @@ def display_apply(output, size, refresh, env=None, which=None, runner=None):
         rate = round(float(refresh), 3)
     except (TypeError, ValueError):
         return {"ok": False, "err": "Frequência inválida."}
-    if rate <= 0 or rate > 1000:
+    if not math.isfinite(rate) or rate <= 0 or rate > 1000:
         return {"ok": False, "err": "Frequência fora do intervalo permitido."}
     info = display_info(env=env, which=which, runner=runner)
     if not info["supported"]:
@@ -155,3 +158,65 @@ def display_apply(output, size, refresh, env=None, which=None, runner=None):
         rollback = "restaurado" if restore_code == 0 else "falhou; verifique a configuração do monitor"
     return {"ok": False, "err": message.strip() or "O modo não foi confirmado pelo sistema.",
             "rollback": rollback, "display": after}
+
+
+
+def _profile_path(path=None):
+    if path:
+        return os.path.abspath(path)
+    config_home = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
+    return os.path.join(config_home, "savana", "display.json")
+
+
+def save_display_profile(output, size, refresh, path=None):
+    """Atomically save a validated monitor mode with owner-only file permissions."""
+    if not isinstance(output, str) or not re.fullmatch(r"[A-Za-z0-9_.:-]{1,80}", output):
+        return False
+    if not isinstance(size, str) or not re.fullmatch(r"\d{3,5}x\d{3,5}", size):
+        return False
+    try:
+        rate = float(refresh)
+    except (TypeError, ValueError):
+        return False
+    if not math.isfinite(rate) or rate <= 0 or rate > 1000:
+        return False
+
+    target = _profile_path(path)
+    directory = os.path.dirname(target)
+    temporary = None
+    try:
+        os.makedirs(directory, mode=0o700, exist_ok=True)
+        fd, temporary = tempfile.mkstemp(prefix=".display-", dir=directory)
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            json.dump({"output": output, "size": size, "refresh": round(rate, 3)}, stream)
+            stream.write("\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, target)
+        return True
+    except OSError:
+        if temporary:
+            try:
+                os.unlink(temporary)
+            except OSError:
+                pass
+        return False
+
+
+def load_display_profile(path=None):
+    """Return a validated saved monitor mode, or None when absent/invalid."""
+    try:
+        with open(_profile_path(path), "r", encoding="utf-8") as stream:
+            profile = json.load(stream)
+        output, size, refresh = profile.get("output"), profile.get("size"), profile.get("refresh")
+        if not isinstance(output, str) or not re.fullmatch(r"[A-Za-z0-9_.:-]{1,80}", output):
+            return None
+        if not isinstance(size, str) or not re.fullmatch(r"\d{3,5}x\d{3,5}", size):
+            return None
+        rate = float(refresh)
+        if not math.isfinite(rate) or rate <= 0 or rate > 1000:
+            return None
+        return {"output": output, "size": size, "refresh": round(rate, 3)}
+    except (OSError, ValueError, TypeError, AttributeError):
+        return None
