@@ -94,12 +94,16 @@ while IFS= read -r PART; do
 done < <(lsblk -nrpo PATH -- "$DISK" 2>/dev/null)
 
 # Confirmação destrutiva: o usuário precisa digitar o caminho exato do disco.
-[ -r /dev/tty ] && [ -w /dev/tty ] || fail "instalação cancelada: confirmação interativa obrigatória"
-echo "DISCO DE DESTINO — TODOS OS DADOS SERÃO APAGADOS:"
-lsblk -dn -o PATH,SIZE,MODEL,SERIAL,TRAN,RM -- "$DISK"
-echo "Para autorizar, digite exatamente: APAGAR $DISK"
-read -r -p "> " CONFIRMATION < /dev/tty
-[ "$CONFIRMATION" = "APAGAR $DISK" ] || fail "confirmação não corresponde; nenhuma partição foi alterada"
+if [ -r /dev/tty ] && [ -w /dev/tty ]; then
+  echo "DISCO DE DESTINO — TODOS OS DADOS SERÃO APAGADOS:"
+  lsblk -dn -o PATH,SIZE,MODEL,SERIAL,TRAN,RM -- "$DISK"
+  echo "Para autorizar, digite exatamente: APAGAR $DISK"
+  read -r -p "> " CONFIRMATION < /dev/tty
+else
+  # A interface gráfica envia a frase exata após confirmação explícita do usuário.
+  CONFIRMATION=${SAVANA_CONFIRM_DISK:-}
+fi
+[ "$CONFIRMATION" = "APAGAR $DISK" ] || fail "confirmação ausente ou não corresponde; nenhuma partição foi alterada"
 
 P=$DISK; case "$DISK" in *nvme*|*mmcblk*|*loop*) P="${DISK}p";; esac
 
