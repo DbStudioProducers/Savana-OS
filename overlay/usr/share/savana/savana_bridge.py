@@ -457,9 +457,12 @@ def install_status():
 
 def install_start(d):
     disk, user, host = d.get('disk', ''), d.get('user', ''), d.get('host', '')
+    confirmation = d.get('confirmation', '')
     if not re.fullmatch(r'/dev/[a-zA-Z0-9]+', disk) or not re.fullmatch(r'[a-z_][a-z0-9_-]{0,30}', user) \
             or not re.fullmatch(r'[a-zA-Z0-9-]{1,30}', host) or len(d.get('password', '')) < 1:
         return {'err': 'dados inválidos'}
+    if confirmation != 'APAGAR ' + disk:
+        return {'err': 'Confirmação explícita do disco não corresponde.'}
 
     # Validação antecipada para evitar iniciar a interface de instalação com um destino inseguro.
     disk_type_code, disk_type = sh(['lsblk', '-dnro', 'TYPE', '--', disk])
@@ -472,7 +475,7 @@ def install_start(d):
         return {'err': 'O disco possui partições montadas. Desmonte-as antes de instalar.'}
 
     open(LOG, 'w').close()
-    env = dict(ENV, SAVANA_PASS=d['password'])
+    env = dict(ENV, SAVANA_PASS=d['password'], SAVANA_CONFIRM_DISK=confirmation)
     subprocess.Popen(['sudo', '-n', '-E', '/usr/local/sbin/savana-install', '--disk', disk, '--user', user, '--host', host],
                      env=env, stdin=subprocess.DEVNULL, stdout=open(LOG, 'a'), stderr=subprocess.STDOUT, start_new_session=True)
     return {'ok': True}
