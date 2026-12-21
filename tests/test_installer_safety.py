@@ -59,6 +59,14 @@ class InstallerSafetyTests(unittest.TestCase):
         self.assertIn('dependência ausente antes da instalação', SOURCE)
         self.assertIn('imagem do kernel não encontrada; disco de destino preservado', SOURCE)
 
+    def test_supports_explicit_gui_confirmation_without_terminal(self):
+        gui_branch = SOURCE.index('CONFIRMATION=${SAVANA_CONFIRM_DISK:-}')
+        validation = SOURCE.index('[ "$CONFIRMATION" = "APAGAR $DISK" ]')
+        wipe = SOURCE.index('wipefs -af -- "$DISK"')
+        self.assertLess(gui_branch, validation)
+        self.assertLess(validation, wipe)
+        self.assertIn('confirmação ausente ou não corresponde', SOURCE)
+
 
 if __name__ == "__main__":
     unittest.main()
