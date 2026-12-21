@@ -476,8 +476,9 @@ function insInit(b){
  b.onchange=e=>{if(e.target.name==='dk')sel=e.target.value};
  b.onclick=async e=>{if(e.target.id!=='ig'||job)return;if(fin){pwr('reboot');return}const u=b.querySelector('#iu').value.trim(),p=b.querySelector('#ip').value,h=b.querySelector('#ih').value.trim();
   if(!sel)return toast('Instalador','Escolha um disco');if(!p)return toast('Instalador','Defina uma senha');
-  if(!confirm('Apagar todo o disco '+sel+' e instalar o Savana?'))return;
-  const r=await br('install/start',{disk:sel,user:u,password:p,host:h});if(r.err)return toast('Instalador',r.err);job=true;e.target.disabled=true;
+  const phrase='APAGAR '+sel;
+  if(prompt('ATENÇÃO: todos os dados deste disco serão apagados. Para confirmar, digite exatamente:\\n'+phrase)!==phrase)return;
+  const r=await br('install/start',{disk:sel,user:u,password:p,host:h,confirmation:phrase});if(r.err)return toast('Instalador',r.err);job=true;e.target.disabled=true;
   const poll=async()=>{const s=await br('install/status');const l=b.querySelector('#il');if(l)l.textContent=(s.step?'Etapa '+s.step+'\n':'')+(s.lines||[]).join('\n');
    if(s.state==='done'){toast('Instalador','Instalação concluída');if(l)l.textContent+='\n\nConcluído! Remova o .iso/pendrive e reinicie.';e.target.textContent='Reiniciar';e.target.disabled=false;job=false;fin=true;return}
    if(s.state==='fail'){toast('Instalador','A instalação falhou');job=false;e.target.disabled=false;return}
