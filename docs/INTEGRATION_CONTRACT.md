@@ -119,3 +119,16 @@ Until this migration is complete, the existing Defense/QG channel remains a labo
 ## 10. Evidence labels
 
 Report each feature as specified, implemented, CI-tested, lab-tested, hardware-tested or production-approved. A green CI run or merged documentation is not proof of deployed connectivity or production security. No production integration is approved by this document alone.
+
+## 11. Savana OS read-only adapter implementation status (2026-12-26)
+
+The integration branch adds a local adapter for four explicitly scoped read-only
+operations: OS status, network status, storage status and hardware inventory.
+Requests require a typed authenticated principal supplied by the trusted local
+Connect boundary, a matching scope, protocol version, request ID and a short
+expiry window. Unknown/mutating operations, shell execution, invalid requests,
+provider failures and oversized responses are rejected.
+
+The adapter is a library only. It is not a network listener, does not yet receive
+Connect messages, and cannot perform privileged actions. Any future write
+operations require separate owner-approved capabilities and local OS policy.
