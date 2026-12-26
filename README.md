@@ -50,3 +50,7 @@ As verificações de código e **30 testes automatizados** cobrem os módulos de
 - `overlay/` arquivos copiados para o sistema (shell gráfico, ponte com o sistema, instalador, sessão).
 - `ui/index.html` interface do Savana; `plymouth/` tela de inicialização; `assets/` logos.
 - `.github/workflows/build-iso.yml` construção automática no GitHub Actions.
+
+## Integração entre sistemas
+
+Consulte [Contrato de Integração do Ecossistema Savana](docs/INTEGRATION_CONTRACT.md) para os envelopes, delegação de autoridade, fluxos entre serviços e critérios de aceitação.
