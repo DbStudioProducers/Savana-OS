@@ -1,6 +1,11 @@
 from __future__ import annotations
 
 import pytest
+import sys
+from pathlib import Path
+
+MODULE_DIR = Path(__file__).parents[1] / "overlay/usr/share/savana"
+sys.path.insert(0, str(MODULE_DIR))
 
 from savana_ecosystem_adapter import (
     AdapterError,
