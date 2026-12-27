@@ -59,6 +59,12 @@ class InstallerSafetyTests(unittest.TestCase):
         self.assertIn('dependência ausente antes da instalação', SOURCE)
         self.assertIn('imagem do kernel não encontrada; disco de destino preservado', SOURCE)
 
+
+    def test_kernel_version_discovery_uses_real_newline_separator(self):
+        expected = r"""KVER=$(printf '%s\n' "$SRC"/lib/modules/* | sed -n 's#.*/##p' | sort -V | tail -1)"""
+        self.assertIn(expected, SOURCE)
+        self.assertNotIn(r"""KVER=$(printf '%s\\n'""", SOURCE)
+
     def test_supports_explicit_gui_confirmation_without_terminal(self):
         gui_branch = SOURCE.index('CONFIRMATION=${SAVANA_CONFIRM_DISK:-}')
         validation = SOURCE.index('[ "$CONFIRMATION" = "APAGAR $DISK" ]')
