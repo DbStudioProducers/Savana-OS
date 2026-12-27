@@ -95,6 +95,20 @@ Migration sequence:
 
 Until this migration is complete, the existing Defense/QG channel remains a laboratory protocol component and the Connect crate remains a protocol core; neither implies end-to-end integration.
 
+
+### Current implementation boundary (verified against Defense runtime)
+
+The current `qg_runtime.py` implementation is a Defense-owned QG subsystem and is limited to receiving authenticated Defense telemetry, heartbeat, status and acknowledgements, recording assessments and returning acknowledgements. It does **not** implement QG-to-Defense command dispatch, agent mobilization, containment or host-policy changes. Therefore the QG-to-Defense command flow described above is a target contract only, not an available runtime capability. Do not expose or enable that flow until the AI-signed delegation verifier, Defense command-gate integration, authorization tests and audit path are implemented and validated.
+
+| Boundary | Current implementation | Integration status |
+|---|---|---|
+| Defense/QG channel | TLS 1.3 mTLS, ALPN `savana-defense/1`, bounded JSON frames, Defense-specific identities/sequences | Separate Defense/QG protocol |
+| Connect envelope | Rust envelope v1, Ed25519 signature, payload digest, identity binding helper and durable replay guard | Protocol core; not a QUIC/TLS transport |
+| Wire compatibility | Different ALPN, framing, message fields, identity and time/sequence conventions | **Not compatible; no direct forwarding or fallback** |
+| QG command dispatch | Not implemented by current QG report receiver | **Blocked pending delegation and Defense gate** |
+
+A future adapter must terminate and validate each protocol at its own trusted boundary, map identities through an explicit enrollment registry, translate only versioned allow-listed payloads, preserve replay/expiry semantics, and re-run Defense authorization. It must not copy a sender string from JSON into a trusted identity, accept unsigned translated commands, or bypass local policy.
+
 ## 8. Failure, privacy and resource controls
 
 - Fail closed for privileged operations on invalid identity, signature, scope, expiry, revocation, replay or schema.
