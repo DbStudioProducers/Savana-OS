@@ -132,3 +132,19 @@ provider failures and oversized responses are rejected.
 The adapter is a library only. It is not a network listener, does not yet receive
 Connect messages, and cannot perform privileged actions. Any future write
 operations require separate owner-approved capabilities and local OS policy.
+
+
+## Private-use and cryptographic identity policy
+
+Savana is a private, owner-operated ecosystem. Installation and updates do not
+require a product key, commercial license activation, payment or usage contract.
+This does not remove cryptographic identity or authorization requirements.
+Owner and operational identities are generated automatically by trusted local
+provisioning; each device receives its own identity. Private keys remain on
+their originating device or offline owner-controlled root custody and are
+never uploaded to Savana Cloud or external compute/storage services. Hardware-
+backed keystores are preferred. A lower-assurance software fallback, where
+supported, must be explicitly marked and cannot authorize privileged production
+commands. Enrollment requires owner approval; network membership alone never
+creates trust. Local protection continues under last-known-good policy when
+internet, cloud or central coordination is unavailable.
