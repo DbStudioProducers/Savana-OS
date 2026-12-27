@@ -50,7 +50,7 @@ for tool in lsblk readlink findmnt blockdev swapon wipefs sgdisk partprobe udeva
   require_command "$tool"
 done
 [ -d "$SRC/lib/modules" ] || fail "a origem não contém /lib/modules"
-KVER=$(printf '%s\\n' "$SRC"/lib/modules/* | sed -n 's#.*/##p' | sort -V | tail -1)
+KVER=$(printf '%s\n' "$SRC"/lib/modules/* | sed -n 's#.*/##p' | sort -V | tail -1)
 [ -n "$KVER" ] && [ -d "$SRC/lib/modules/$KVER" ] || fail "nenhuma versão de kernel encontrada em $SRC/lib/modules"
 KERNEL_SOURCE=
 for candidate in "$SRC/boot/vmlinuz-$KVER" "$SRC/boot/vmlinuz" /cdrom/casper/vmlinuz "/boot/vmlinuz-$KVER"; do
