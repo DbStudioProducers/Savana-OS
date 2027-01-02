@@ -458,8 +458,10 @@ def install_status():
 def install_start(d):
     disk, user, host = d.get('disk', ''), d.get('user', ''), d.get('host', '')
     confirmation = d.get('confirmation', '')
+    password = d.get('password')
     if not re.fullmatch(r'/dev/[a-zA-Z0-9]+', disk) or not re.fullmatch(r'[a-z_][a-z0-9_-]{0,30}', user) \
-            or not re.fullmatch(r'[a-zA-Z0-9-]{1,30}', host) or len(d.get('password', '')) < 1:
+            or not re.fullmatch(r'[a-zA-Z0-9-]{1,30}', host) or not isinstance(password, str) \
+            or not password or '\\n' in password or '\\r' in password:
         return {'err': 'dados inválidos'}
     if confirmation != 'APAGAR ' + disk:
         return {'err': 'Confirmação explícita do disco não corresponde.'}
@@ -475,9 +477,21 @@ def install_start(d):
         return {'err': 'O disco possui partições montadas. Desmonte-as antes de instalar.'}
 
     open(LOG, 'w').close()
-    env = dict(ENV, SAVANA_PASS=d['password'], SAVANA_CONFIRM_DISK=confirmation)
-    subprocess.Popen(['sudo', '-n', '-E', '/usr/local/sbin/savana-install', '--disk', disk, '--user', user, '--host', host],
-                     env=env, stdin=subprocess.DEVNULL, stdout=open(LOG, 'a'), stderr=subprocess.STDOUT, start_new_session=True)
+    # The password travels only through the child's private stdin pipe, never
+    # through argv, the inherited environment, logs or shell history.
+    env = dict(ENV, SAVANA_CONFIRM_DISK=confirmation)
+    process = subprocess.Popen(
+        ['sudo', '-n', '-E', '/usr/local/sbin/savana-install', '--disk', disk,
+         '--user', user, '--host', host, '--password-stdin'],
+        env=env, stdin=subprocess.PIPE, stdout=open(LOG, 'a'),
+        stderr=subprocess.STDOUT, start_new_session=True,
+    )
+    try:
+        process.stdin.write((password + '\\n').encode('utf-8'))
+        process.stdin.close()
+    except (BrokenPipeError, OSError):
+        process.terminate()
+        return {'err': 'não foi possível transmitir a senha pelo canal privado'}
     return {'ok': True}
 
 
