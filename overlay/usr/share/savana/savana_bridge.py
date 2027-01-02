@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Savana Lion - ponte entre a interface web e o sistema operacional (servidor local, só 127.0.0.1)."""
-import json, mimetypes, os, re, shutil, subprocess, tempfile, time, urllib.parse, uuid
+import hmac, json, mimetypes, os, re, shutil, stat, subprocess, tempfile, threading, time, urllib.parse, uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HOME = os.path.expanduser('~')
@@ -13,6 +13,10 @@ ENV = {k: v for k, v in os.environ.items() if k in _KEEP or k.startswith('LC_')}
 ENV.update(LANG='pt_BR.UTF-8', WINEDEBUG='-all', TERM='xterm', PATH=os.environ.get('PATH', '/usr/local/bin:/usr/bin:/bin'))
 LOG = '/tmp/savana-install.log'
 TOKEN = ''
+MAX_REQUEST_BYTES = 1024 * 1024
+MAX_RAW_BYTES = 64 * 1024 * 1024
+MAX_DIRECTORY_ENTRIES = 1000
+MAX_SERVER_THREADS = 16
 
 
 def sh(argv, timeout=30, **kw):
@@ -26,10 +30,14 @@ def sh(argv, timeout=30, **kw):
 # ---------- arquivos ----------
 def fs_list(path, hidden=False):
     items = []
+    truncated = False
     with os.scandir(path) as it:
         for e in it:
             if not hidden and e.name.startswith('.'):
                 continue
+            if len(items) >= MAX_DIRECTORY_ENTRIES:
+                truncated = True
+                break
             try:
                 st = e.stat(follow_symlinks=True)
                 d = e.is_dir(follow_symlinks=True)
@@ -37,7 +45,7 @@ def fs_list(path, hidden=False):
                 continue
             items.append({'n': e.name, 'd': d, 's': 0 if d else st.st_size, 'm': int(st.st_mtime)})
     items.sort(key=lambda x: (not x['d'], x['n'].lower()))
-    return {'path': path, 'items': items}
+    return {'path': path, 'items': items, 'truncated': truncated}
 
 
 def unique(dirpath, name):
@@ -110,7 +118,12 @@ def fs_copy(source, destination_dir):
     if os.path.isdir(source):
         if os.path.commonpath([source, destination_dir]) == source:
             raise ValueError("Não é possível copiar uma pasta para dentro dela mesma.")
-        shutil.copytree(source, target, symlinks=False)
+        for current, dirs, files in os.walk(source, followlinks=False):
+            if any(os.path.islink(os.path.join(current, name)) for name in dirs + files):
+                raise ValueError("Pastas com links simbólicos internos não podem ser copiadas.")
+        # Preserve a symlink if one is introduced after the preflight walk;
+        # never follow it into a path outside the selected tree.
+        shutil.copytree(source, target, symlinks=True)
     else:
         shutil.copy2(source, target, follow_symlinks=False)
     return target
@@ -130,6 +143,48 @@ def fs_move(source, destination_dir):
     if os.path.lexists(target):
         raise FileExistsError("Já existe um item com esse nome no destino.")
     return shutil.move(source, target)
+
+
+def open_raw_file(path):
+    """Open one regular file without following a final symlink and enforce a read cap."""
+    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+    try:
+        metadata = os.fstat(fd)
+        if not stat.S_ISREG(metadata.st_mode):
+            raise ValueError("Somente arquivos regulares podem ser visualizados.")
+        if metadata.st_size > MAX_RAW_BYTES:
+            raise ValueError("Arquivo excede o limite de visualização.")
+        return os.fdopen(fd, "rb"), metadata.st_size
+    except Exception:
+        os.close(fd)
+        raise
+
+
+def read_json_body(stream, content_length):
+    try:
+        length = int(content_length or 0)
+    except (TypeError, ValueError):
+        raise ValueError("Content-Length inválido.") from None
+    if length < 0 or length > MAX_REQUEST_BYTES:
+        raise ValueError("Corpo da requisição excede o limite permitido.")
+    payload = stream.read(length)
+    if len(payload) != length:
+        raise ValueError("Corpo da requisição incompleto.")
+    try:
+        body = json.loads(payload or b"{}")
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        raise ValueError("JSON inválido.") from None
+    if not isinstance(body, dict):
+        raise ValueError("O corpo JSON precisa ser um objeto.")
+    return body
+
+
+def request_origin_allowed(host_header, origin):
+    try:
+        host = urllib.parse.urlsplit("//" + (host_header or "")).hostname
+    except ValueError:
+        return False
+    return host in {"127.0.0.1", "localhost"} and origin in (None, "null")
 
 
 def fs_search(root, query, limit=200):
@@ -503,20 +558,31 @@ class H(BaseHTTPRequestHandler):
         pass
 
     def _cors(self):
-        self.send_header('Access-Control-Allow-Origin', '*')
+        if self.headers.get('Origin') == 'null':
+            self.send_header('Access-Control-Allow-Origin', 'null')
+        self.send_header('Vary', 'Origin')
         self.send_header('Access-Control-Allow-Headers', 'X-Savana-Token, Content-Type')
         self.send_header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
+        self.send_header('Access-Control-Max-Age', '60')
 
     def _json(self, obj, code=200):
         data = json.dumps(obj).encode()
         self.send_response(code)
         self.send_header('Content-Type', 'application/json; charset=utf-8')
         self.send_header('Content-Length', str(len(data)))
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('Referrer-Policy', 'no-referrer')
+        self.send_header('X-Content-Type-Options', 'nosniff')
         self._cors()
         self.end_headers()
         self.wfile.write(data)
 
     def do_OPTIONS(self):
+        if not request_origin_allowed(self.headers.get('Host', ''), self.headers.get('Origin')):
+            self.send_response(403)
+            self.send_header('Content-Length', '0')
+            self.end_headers()
+            return
         self.send_response(204)
         self._cors()
         self.end_headers()
@@ -524,7 +590,18 @@ class H(BaseHTTPRequestHandler):
     def _route(self, body):
         u = urllib.parse.urlparse(self.path)
         q = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
-        if self.headers.get('X-Savana-Token') != TOKEN and q.get('t') != TOKEN:
+        if not request_origin_allowed(self.headers.get('Host', ''), self.headers.get('Origin')):
+            return self._json({'err': 'origem local não autorizada'}, 403)
+        provided_token = self.headers.get('X-Savana-Token')
+        if provided_token is None:
+            provided_token = q.get('t', '')
+        try:
+            authorized = hmac.compare_digest(
+                str(provided_token).encode('utf-8'), TOKEN.encode('utf-8')
+            )
+        except (TypeError, UnicodeEncodeError):
+            authorized = False
+        if not authorized:
             return self._json({'err': 'não autorizado'}, 401)
         r = u.path[5:] if u.path.startswith('/api/') else u.path
         try:
@@ -557,15 +634,28 @@ class H(BaseHTTPRequestHandler):
                 with open(q['path'], 'rb') as f:
                     return self._json({'text': f.read(2_000_000).decode('utf-8', 'replace')})
             if r == 'fs/raw':
+                try:
+                    stream, size = open_raw_file(q['path'])
+                except ValueError as error:
+                    return self._json({'err': str(error)}, 413)
+                except OSError:
+                    return self._json({'err': 'arquivo não disponível'}, 404)
                 ct = mimetypes.guess_type(q['path'])[0] or 'application/octet-stream'
-                with open(q['path'], 'rb') as f:
-                    data = f.read()
-                self.send_response(200)
-                self.send_header('Content-Type', ct)
-                self.send_header('Content-Length', str(len(data)))
-                self._cors()
-                self.end_headers()
-                return self.wfile.write(data)
+                with stream:
+                    self.send_response(200)
+                    self.send_header('Content-Type', ct)
+                    self.send_header('Content-Length', str(size))
+                    self.send_header('Cache-Control', 'no-store')
+                    self.send_header('Referrer-Policy', 'no-referrer')
+                    self.send_header('X-Content-Type-Options', 'nosniff')
+                    self._cors()
+                    self.end_headers()
+                    while True:
+                        chunk = stream.read(64 * 1024)
+                        if not chunk:
+                            break
+                        self.wfile.write(chunk)
+                return
             if r == 'fs/write':
                 with open(body['path'], 'w', encoding='utf-8') as f:
                     f.write(body.get('text', ''))
@@ -585,7 +675,7 @@ class H(BaseHTTPRequestHandler):
             if r == 'fs/search':
                 return self._json({'items': fs_search(q['path'], q.get('q', ''), q.get('limit', 200))})
             if r == 'fs/rename':
-                if os.path.exists(body['to']):
+                if os.path.lexists(body['to']):
                     return self._json({'err': 'já existe um item com esse nome'})
                 shutil.move(body['from'], body['to'])
                 return self._json({'ok': True})
@@ -638,18 +728,45 @@ class H(BaseHTTPRequestHandler):
         self._route({})
 
     def do_POST(self):
-        n = int(self.headers.get('Content-Length') or 0)
         try:
-            body = json.loads(self.rfile.read(n) or b'{}')
-        except ValueError:
-            body = {}
+            body = read_json_body(self.rfile, self.headers.get('Content-Length'))
+        except ValueError as error:
+            return self._json({'err': str(error)}, 400)
         self._route(body)
+
+
+class BoundedThreadingHTTPServer(ThreadingHTTPServer):
+    daemon_threads = True
+    request_queue_size = 16
+
+    def __init__(self, *args, **kwargs):
+        self._request_slots = threading.BoundedSemaphore(MAX_SERVER_THREADS)
+        super().__init__(*args, **kwargs)
+
+    def process_request(self, request, client_address):
+        if not self._request_slots.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        try:
+            request.settimeout(10)
+            super().process_request(request, client_address)
+        except BaseException:
+            self._request_slots.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self._request_slots.release()
 
 
 def make_server(token, port=0):
     global TOKEN
+    if not isinstance(token, str) or not re.fullmatch(r'[0-9a-f]{32,64}', token):
+        raise ValueError("token local inválido")
     TOKEN = token
-    return ThreadingHTTPServer(('127.0.0.1', port), H)
+    return BoundedThreadingHTTPServer(('127.0.0.1', port), H)
 
 
 if __name__ == '__main__':
