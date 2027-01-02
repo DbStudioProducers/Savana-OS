@@ -1,4 +1,5 @@
 import importlib.util
+from unittest.mock import patch
 import os
 import tempfile
 import unittest
@@ -58,6 +59,54 @@ class FileOperationsTests(unittest.TestCase):
         results = bridge.fs_search(str(self.source), "sAvAnA", 1)
         self.assertEqual(len(results), 1)
         self.assertEqual(results[0]["n"], "Manual Savana.txt")
+
+    def test_installer_password_is_sent_only_through_stdin(self):
+        class RecordingPipe:
+            def __init__(self):
+                self.data = bytearray()
+                self.closed = False
+
+            def write(self, value):
+                self.data.extend(value)
+
+            def close(self):
+                self.closed = True
+
+        pipe = RecordingPipe()
+        process = type("Process", (), {"stdin": pipe, "terminate": lambda self: None})()
+        old_log = bridge.LOG
+        bridge.LOG = str(self.root / "install.log")
+        try:
+            with patch.object(bridge, "sh", side_effect=[(0, "disk"), (0, "")]):
+                with patch.object(bridge.subprocess, "Popen", return_value=process) as popen:
+                    result = bridge.install_start({
+                        "disk": "/dev/sda",
+                        "user": "savana",
+                        "host": "savana-lion",
+                        "password": "secret-value",
+                        "confirmation": "APAGAR /dev/sda",
+                    })
+            self.assertEqual(result, {"ok": True})
+            args, kwargs = popen.call_args
+            self.assertIn("--password-stdin", args[0])
+            self.assertEqual(kwargs["stdin"], bridge.subprocess.PIPE)
+            self.assertNotIn("SAVANA_PASS", kwargs["env"])
+            self.assertEqual(bytes(pipe.data), b"secret-value\\n")
+            self.assertTrue(pipe.closed)
+        finally:
+            bridge.LOG = old_log
+
+    def test_installer_rejects_multiline_password(self):
+        with patch.object(bridge, "sh") as shell:
+            result = bridge.install_start({
+                "disk": "/dev/sda",
+                "user": "savana",
+                "host": "savana-lion",
+                "password": "first\\nsecond",
+                "confirmation": "APAGAR /dev/sda",
+            })
+        self.assertEqual(result, {"err": "dados inválidos"})
+        shell.assert_not_called()
 
     def test_search_requires_query(self):
         with self.assertRaises(ValueError):
