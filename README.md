@@ -27,7 +27,17 @@ A imagem é híbrida e inicia em computadores BIOS (legado) e UEFI.
 3. Abra o app **Instalar Savana** (Launchpad), escolha o disco de destino, o usuário, a senha e o nome da máquina. **Não escolha o mesmo pendrive usado para iniciar a sessão live**: o instalador bloqueia o dispositivo de inicialização para evitar apagar o sistema em execução.
 4. O disco instalado inicia em computadores BIOS e UEFI. Mínimo recomendado: 16 GB.
 
-Ou pelo terminal: `SAVANA_PASS=senha sudo -E savana-install --disk /dev/sdX --user nome --host maquina`
+Ou pelo terminal, sem colocar a senha em variável de ambiente ou no histórico do shell:
+
+```bash
+sudo -v
+read -r -s -p "Senha do usuário Savana: " INSTALL_PASS
+printf '\n'
+printf '%s\n' "$INSTALL_PASS" | sudo -n savana-install --password-stdin --disk /dev/sdX --user nome --host maquina
+unset INSTALL_PASS
+```
+
+O instalador exige identificação física do disco (serial ou WWN), revalida major/minor, tamanho e identidade antes das etapas destrutivas e aborta se o dispositivo mudar. A instalação requer disco inteiro interno, sem partições montadas ou em uso como swap.
 
 ## Recursos atuais do sistema
 
