@@ -59,6 +59,25 @@ class InstallerSafetyTests(unittest.TestCase):
         self.assertIn('dependência ausente antes da instalação', SOURCE)
         self.assertIn('imagem do kernel não encontrada; disco de destino preservado', SOURCE)
 
+    def test_revalidates_physical_disk_identity_before_each_destructive_stage(self):
+        self.assertIn('DISK_SERIAL=', SOURCE)
+        self.assertIn('DISK_WWN=', SOURCE)
+        self.assertIn('DISK_MAJOR_MINOR=', SOURCE)
+        self.assertIn('DISK_SIZE_BYTES=', SOURCE)
+        self.assertIn('verify_disk_identity(){', SOURCE)
+        wipe = SOURCE.index('wipefs -af -- "$DISK"')
+        clear = SOURCE.index('sgdisk -Z "$DISK"')
+        format_root = SOURCE.index('mkfs.ext4 -F -q -L SAVANA "$ROOT"')
+        self.assertLess(SOURCE.rfind('verify_disk_identity', 0, wipe), wipe)
+        self.assertLess(SOURCE.rfind('verify_disk_identity', 0, clear), clear)
+        self.assertLess(SOURCE.rfind('verify_disk_identity', 0, format_root), format_root)
+
+    def test_password_is_not_read_from_environment_and_update_grub_is_checked(self):
+        self.assertIn('--password-stdin', SOURCE)
+        self.assertIn('IFS= read -r PASS', SOURCE)
+        self.assertNotIn('PASS=${SAVANA_PASS', SOURCE)
+        self.assertIn('update-grub 2>&1 | tail -3 || fail "update-grub"', SOURCE)
+
     def test_supports_explicit_gui_confirmation_without_terminal(self):
         gui_branch = SOURCE.index('CONFIRMATION=${SAVANA_CONFIRM_DISK:-}')
         validation = SOURCE.index('[ "$CONFIRMATION" = "APAGAR $DISK" ]')

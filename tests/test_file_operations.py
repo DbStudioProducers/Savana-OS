@@ -1,4 +1,6 @@
 import importlib.util
+import io
+from unittest.mock import patch
 import os
 import tempfile
 import unittest
@@ -58,6 +60,96 @@ class FileOperationsTests(unittest.TestCase):
         results = bridge.fs_search(str(self.source), "sAvAnA", 1)
         self.assertEqual(len(results), 1)
         self.assertEqual(results[0]["n"], "Manual Savana.txt")
+
+    def test_installer_password_is_sent_only_through_stdin(self):
+        class RecordingPipe:
+            def __init__(self):
+                self.data = bytearray()
+                self.closed = False
+
+            def write(self, value):
+                self.data.extend(value)
+
+            def close(self):
+                self.closed = True
+
+        pipe = RecordingPipe()
+        process = type("Process", (), {"stdin": pipe, "terminate": lambda self: None})()
+        old_log = bridge.LOG
+        bridge.LOG = str(self.root / "install.log")
+        try:
+            with patch.object(bridge, "sh", side_effect=[(0, "disk"), (0, "")]):
+                with patch.object(bridge.subprocess, "Popen", return_value=process) as popen:
+                    result = bridge.install_start({
+                        "disk": "/dev/sda",
+                        "user": "savana",
+                        "host": "savana-lion",
+                        "password": "secret-value",
+                        "confirmation": "APAGAR /dev/sda",
+                    })
+            self.assertEqual(result, {"ok": True})
+            args, kwargs = popen.call_args
+            self.assertIn("--password-stdin", args[0])
+            self.assertEqual(kwargs["stdin"], bridge.subprocess.PIPE)
+            self.assertNotIn("SAVANA_PASS", kwargs["env"])
+            self.assertEqual(bytes(pipe.data), b"secret-value\\n")
+            self.assertTrue(pipe.closed)
+        finally:
+            bridge.LOG = old_log
+
+    def test_installer_rejects_multiline_password(self):
+        with patch.object(bridge, "sh") as shell:
+            result = bridge.install_start({
+                "disk": "/dev/sda",
+                "user": "savana",
+                "host": "savana-lion",
+                "password": "first\\nsecond",
+                "confirmation": "APAGAR /dev/sda",
+            })
+        self.assertEqual(result, {"err": "dados inválidos"})
+        shell.assert_not_called()
+
+    def test_copy_directory_rejects_nested_symlinks(self):
+        outside = self.root / "outside-secret.txt"
+        outside.write_text("not part of selected folder", encoding="utf-8")
+        folder = self.source / "project-with-link"
+        folder.mkdir()
+        (folder / "inside.txt").write_text("inside", encoding="utf-8")
+        try:
+            (folder / "outside-link.txt").symlink_to(outside)
+        except OSError:
+            self.skipTest("symlinks unavailable")
+        with self.assertRaises(ValueError):
+            bridge.fs_copy(str(folder), str(self.dest))
+        self.assertEqual(outside.read_text(encoding="utf-8"), "not part of selected folder")
+        self.assertFalse((self.dest / folder.name).exists())
+
+    def test_directory_listing_is_bounded(self):
+        for index in range(bridge.MAX_DIRECTORY_ENTRIES + 2):
+            (self.source / f"entry-{index:05d}").touch()
+        result = bridge.fs_list(str(self.source))
+        self.assertLessEqual(len(result["items"]), bridge.MAX_DIRECTORY_ENTRIES)
+        self.assertTrue(result["truncated"])
+
+    def test_raw_file_open_rejects_oversized_file(self):
+        oversized = self.source / "oversized.bin"
+        with oversized.open("wb") as stream:
+            stream.truncate(bridge.MAX_RAW_BYTES + 1)
+        with self.assertRaises(ValueError):
+            bridge.open_raw_file(str(oversized))
+
+    def test_request_body_reader_enforces_size_and_json_object(self):
+        with self.assertRaises(ValueError):
+            bridge.read_json_body(io.BytesIO(b"x"), bridge.MAX_REQUEST_BYTES + 1)
+        with self.assertRaises(ValueError):
+            bridge.read_json_body(io.BytesIO(b"[]"), 2)
+        self.assertEqual(bridge.read_json_body(io.BytesIO(b'{"ok":true}'), 11), {"ok": True})
+
+    def test_bridge_rejects_remote_host_and_origin(self):
+        self.assertTrue(bridge.request_origin_allowed("127.0.0.1:8765", "null"))
+        self.assertTrue(bridge.request_origin_allowed("localhost:8765", None))
+        self.assertFalse(bridge.request_origin_allowed("evil.example", "null"))
+        self.assertFalse(bridge.request_origin_allowed("127.0.0.1:8765", "https://evil.example"))
 
     def test_search_requires_query(self):
         with self.assertRaises(ValueError):
