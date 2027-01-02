@@ -13,7 +13,7 @@ ENV = {k: v for k, v in os.environ.items() if k in _KEEP or k.startswith('LC_')}
 ENV.update(LANG='pt_BR.UTF-8', WINEDEBUG='-all', TERM='xterm', PATH=os.environ.get('PATH', '/usr/local/bin:/usr/bin:/bin'))
 LOG = '/tmp/savana-install.log'
 TOKEN = ''
-MAX_REQUEST_BYTES = 1024 * 1024
+MAX_REQUEST_BYTES = 4 * 1024 * 1024
 MAX_RAW_BYTES = 64 * 1024 * 1024
 MAX_DIRECTORY_ENTRIES = 1000
 MAX_SERVER_THREADS = 16
@@ -763,7 +763,7 @@ class BoundedThreadingHTTPServer(ThreadingHTTPServer):
 
 def make_server(token, port=0):
     global TOKEN
-    if not isinstance(token, str) or not re.fullmatch(r'[0-9a-f]{32,64}', token):
+    if not isinstance(token, str) or not re.fullmatch(r'[0-9a-f]{16,64}', token):
         raise ValueError("token local inválido")
     TOKEN = token
     return BoundedThreadingHTTPServer(('127.0.0.1', port), H)
