@@ -2,7 +2,7 @@
 # Savana Lion - instalador. Apaga o disco indicado, copia o sistema em execução e instala o GRUB.
 # Padrão: GPT com EFI de 512 MiB e raiz ext4 (UEFI). BIOS/UEFI híbrido é opcional.
 # Secure Boot precisa estar desativado.
-# Uso: SAVANA_PASS=senha savana-install --disk /dev/sdX --user nome --host maquina [--src /] [--both|--bios|--uefi]
+# Uso: savana-install --disk /dev/sdX --user nome --host maquina [--src /] [--both|--bios|--uefi] [--password-stdin]
 set -uo pipefail
 SRC=/; DISK=; USERN=savana; HOSTN=savana-lion; MODE=uefi; PASSWORD_STDIN=0
 need_value(){ [ "$#" -ge 2 ] && [ -n "$2" ] || { echo "ERRO: valor ausente para $1" >&2; exit 2; }; }
