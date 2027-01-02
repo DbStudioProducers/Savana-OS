@@ -56,3 +56,8 @@ As verificações de código e **30 testes automatizados** cobrem os módulos de
 A branch de integração adiciona um adaptador local somente de leitura para status do sistema, rede, armazenamento e inventário de hardware. Ele exige principal autenticado e escopos explícitos, limita validade/tamanho de resposta e rejeita operações mutáveis ou execução de shell. Ainda não é um listener, não está conectado ao Savana Connect e não concede autoridade remota.
 
 Consulte [Contrato de Integração do Ecossistema Savana](docs/INTEGRATION_CONTRACT.md) para os envelopes, delegação de autoridade, fluxos entre serviços e critérios de aceitação.
+
+## Operação e integração
+
+- [Operações locais do Savana OS](docs/OPERATIONS.md)
+- [Manual operacional canônico do ecossistema](https://github.com/DbStudioProducers/Savana-AI/blob/feature/ecosystem-integration-contract-20261226/docs/ECOSYSTEM_OPERATIONS_MANUAL.md)
