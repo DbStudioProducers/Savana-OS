@@ -1,4 +1,5 @@
 import importlib.util
+import io
 from unittest.mock import patch
 import os
 import tempfile
@@ -107,6 +108,48 @@ class FileOperationsTests(unittest.TestCase):
             })
         self.assertEqual(result, {"err": "dados inválidos"})
         shell.assert_not_called()
+
+    def test_copy_directory_rejects_nested_symlinks(self):
+        outside = self.root / "outside-secret.txt"
+        outside.write_text("not part of selected folder", encoding="utf-8")
+        folder = self.source / "project-with-link"
+        folder.mkdir()
+        (folder / "inside.txt").write_text("inside", encoding="utf-8")
+        try:
+            (folder / "outside-link.txt").symlink_to(outside)
+        except OSError:
+            self.skipTest("symlinks unavailable")
+        with self.assertRaises(ValueError):
+            bridge.fs_copy(str(folder), str(self.dest))
+        self.assertEqual(outside.read_text(encoding="utf-8"), "not part of selected folder")
+        self.assertFalse((self.dest / folder.name).exists())
+
+    def test_directory_listing_is_bounded(self):
+        for index in range(bridge.MAX_DIRECTORY_ENTRIES + 2):
+            (self.source / f"entry-{index:05d}").touch()
+        result = bridge.fs_list(str(self.source))
+        self.assertLessEqual(len(result["items"]), bridge.MAX_DIRECTORY_ENTRIES)
+        self.assertTrue(result["truncated"])
+
+    def test_raw_file_open_rejects_oversized_file(self):
+        oversized = self.source / "oversized.bin"
+        with oversized.open("wb") as stream:
+            stream.truncate(bridge.MAX_RAW_BYTES + 1)
+        with self.assertRaises(ValueError):
+            bridge.open_raw_file(str(oversized))
+
+    def test_request_body_reader_enforces_size_and_json_object(self):
+        with self.assertRaises(ValueError):
+            bridge.read_json_body(io.BytesIO(b"x"), bridge.MAX_REQUEST_BYTES + 1)
+        with self.assertRaises(ValueError):
+            bridge.read_json_body(io.BytesIO(b"[]"), 2)
+        self.assertEqual(bridge.read_json_body(io.BytesIO(b'{"ok":true}'), 11), {"ok": True})
+
+    def test_bridge_rejects_remote_host_and_origin(self):
+        self.assertTrue(bridge.request_origin_allowed("127.0.0.1:8765", "null"))
+        self.assertTrue(bridge.request_origin_allowed("localhost:8765", None))
+        self.assertFalse(bridge.request_origin_allowed("evil.example", "null"))
+        self.assertFalse(bridge.request_origin_allowed("127.0.0.1:8765", "https://evil.example"))
 
     def test_search_requires_query(self):
         with self.assertRaises(ValueError):
